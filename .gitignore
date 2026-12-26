@@ -1,35 +1,33 @@
-*.iml
-.gradle
-.DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
-
-# Local configuration file (sdk path, etc)
-local.properties
-
-# Android Studio
-*.iml
-.idea
-
-# Local IDEA workspace
-.idea/workspace.xml
-
-# Gradle cache
-.gradle
-
-
-# Log Files
+# Build output
+build/
+.gradle/
+.cxx/
+.externalNativeBuild/
+/captures/
+*.apk
+*.aab
+*.hprof
 *.log
 
-# git commit
-node_modules
+# Local configuration and secrets: never commit these
+local.properties
+keystore.properties
+secret.gradle
+*.jks
+*.keystore
 
-__pycache__
-library/src/main/cpp/opengl.xcodeproj/xcuserdata/wlanjie.xcuserdatad/xcdebugger/Breakpoints_v2.xcbkptlist
-library/src/main/cpp/opengl.xcodeproj/project.xcworkspace/xcuserdata/wlanjie.xcuserdatad/UserInterfaceState.xcuserstate
-
+# IDE and OS files
+*.iml
+.idea/
+.DS_Store
+xcuserdata/
 *.xcuserstate
-
 *.xcbkptlist
+
+# Tools
+node_modules/
+__pycache__/
+
+# Old demo media, kept out of the repository
+/memory.png
+/screen_shot.gif

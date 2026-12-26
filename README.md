@@ -20,6 +20,13 @@ Trinity is a modern Kotlin and Jetpack Compose short video recording, multi-segm
 - Android 7.0+ (API 24+)
 - JDK 21, AGP 9.1.1, Gradle 9.3.1
 
+## Credits
+
+Trinity is based on [wlanjie/trinity](https://github.com/wlanjie/trinity), an open source short video SDK by Wang LianJie (wlanjie). The native recording, editing and export engine in `library/` is that work.
+
 ## License
+
+Copyright 2019 Trinity, Inc.
+Copyright (C) 2019 Wang LianJie
 
 Licensed under the Apache License, Version 2.0. See `LICENSE` for details.

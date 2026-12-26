@@ -1,11 +1,19 @@
 apply plugin: 'com.android.library'
 apply plugin: 'kotlin-android'
-apply plugin: 'bugly'
-
-bugly {
-    appId = 'c998b23a2d'
-    appKey = '6b89010f-1e5c-47ee-9def-182998f860b7'
-    debug = true
+// Bugly crash reporting is optional. Put bugly.appId and bugly.appKey in the
+// ignored local.properties file to turn it on.
+def localProperties = new Properties()
+def localPropertiesFile = rootProject.file('local.properties')
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.withInputStream { localProperties.load(it) }
+}
+if (localProperties['bugly.appId'] && localProperties['bugly.appKey']) {
+    apply plugin: 'bugly'
+    bugly {
+        appId = localProperties['bugly.appId']
+        appKey = localProperties['bugly.appKey']
+        debug = true
+    }
 }
 
 android {
