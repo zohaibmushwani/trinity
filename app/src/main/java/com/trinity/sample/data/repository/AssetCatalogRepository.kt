@@ -8,9 +8,9 @@ import com.trinity.sample.data.model.EffectPreset
 import com.trinity.sample.data.model.FilterPreset
 import com.trinity.sample.data.model.GlEffectType
 import com.trinity.sample.data.model.MusicTrack
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 private data class RawEffectJson(
     val id: Int = 0,
@@ -156,7 +156,7 @@ class AssetCatalogRepository(private val context: Context) {
     }
 
     suspend fun ensureBundledMusicTrack(): MusicTrack = withContext(Dispatchers.IO) {
-        val dir = File(context.cacheDir, "music").apply { mkdirs() }
+        val dir = File(context.filesDir, "music").apply { mkdirs() }
         val target = File(dir, "douyin_quanjiwu.mp3")
         if (!target.exists() || target.length() == 0L) {
             context.assets.open("douyin_quanjiwu.mp3").use { input ->

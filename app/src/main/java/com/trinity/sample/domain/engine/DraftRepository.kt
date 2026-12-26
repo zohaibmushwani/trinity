@@ -5,11 +5,13 @@ import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.trinity.sample.data.model.ExportedVideoItem
 import com.trinity.sample.data.model.ProjectDraft
+import com.trinity.sample.data.model.SoundItem
+import com.trinity.sample.data.model.SoundKind
 import com.trinity.sample.data.repository.MediaUtils
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 interface DraftRepository {
     suspend fun listDrafts(): List<ProjectDraft>
@@ -83,6 +85,8 @@ class JsonDraftRepository(
                 keyframes = (clip.keyframes as List<com.trinity.sample.data.model.KeyframeItem>?) ?: emptyList(),
                 transitionAfter = (clip.transitionAfter as com.trinity.sample.data.model.TransitionPreset?)
                     ?: com.trinity.sample.data.model.TransitionPreset.NONE,
+                curveFrom = if (clip.curveTo > clip.curveFrom) clip.curveFrom else 0f,
+                curveTo = if (clip.curveTo > clip.curveFrom) clip.curveTo else 1f,
                 volume = if (clip.volume.isFinite() && clip.volume >= 0f) clip.volume.coerceIn(0f, 1f) else 1.0f
             )
         }
@@ -93,7 +97,11 @@ class JsonDraftRepository(
                 ?: com.trinity.sample.data.model.GlEffectType.fromFolder(folder)
             seg.copy(preset = preset.copy(effectType = safeType, assetFolder = folder))
         }
+        val safeSounds = ((snap.sounds as List<SoundItem?>?) ?: emptyList()).filterNotNull()
+            .filter { (it.path as String?) != null && (it.kind as SoundKind?) != null }
+            .map { it.copy(title = (it.title as String?) ?: "") }
         val safeSnapshot = snap.copy(
+            sounds = safeSounds,
             clips = safeClips,
             selectedClipIndex = snap.selectedClipIndex.coerceIn(0, (safeClips.size - 1).coerceAtLeast(0)),
             appliedEffects = safeEffects,
@@ -101,7 +109,8 @@ class JsonDraftRepository(
             captions = (snap.captions as List<com.trinity.sample.data.model.CaptionItem>?) ?: emptyList(),
             stickers = (snap.stickers as List<com.trinity.sample.data.model.StickerOverlayItem>?) ?: emptyList(),
             pipOverlays = (snap.pipOverlays as List<com.trinity.sample.data.model.PipOverlayItem>?) ?: emptyList(),
-            voiceovers = (snap.voiceovers as List<com.trinity.sample.data.model.VoiceoverTrack>?) ?: emptyList(),
+            voiceovers = ((snap.voiceovers as List<com.trinity.sample.data.model.VoiceoverTrack>?) ?: emptyList())
+                .map { it.copy(peaks = (it.peaks as List<Float>?) ?: emptyList()) },
             beatMarkersMs = (snap.beatMarkersMs as List<Long>?) ?: emptyList(),
             bgmPeaks = (snap.bgmPeaks as List<Float>?) ?: emptyList(),
             adjustments = (snap.adjustments as com.trinity.sample.data.model.ColorAdjustments?)
@@ -112,7 +121,7 @@ class JsonDraftRepository(
         )
         return raw.copy(
             title = (raw.title as String?)?.trim()?.ifBlank { "Untitled Edit" } ?: "Untitled Edit",
-            snapshot = safeSnapshot
+            snapshot = ProjectUpgrade.upgrade(safeSnapshot)
         )
     }
 

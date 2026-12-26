@@ -1,117 +1,96 @@
 package com.trinity.sample.data.repository
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
+import android.os.Build
 import android.util.LruCache
-import com.trinity.sample.data.model.MediaClip
+import com.trinity.sample.engine.MediaImages
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.File
 
-/**
- * Memory-cached background video frame extractor powering timeline filmstrips,
- * saved draft card thumbnails, and PIP previews.
- */
+/** Small pictures from videos, for the timeline and the project cards. */
 object FilmstripCache {
-    private val cache = object : LruCache<String, List<Bitmap>>(32) {}
-    private val singleThumbCache = object : LruCache<String, Bitmap>(64) {}
-
-    suspend fun getClipFilmstrip(clip: MediaClip, frameCount: Int = 8): List<Bitmap> = withContext(Dispatchers.IO) {
-        val count = frameCount.coerceIn(2, 16)
-        val key = "${clip.id}_${clip.safeTrimStartMs}_${clip.safeTrimEndMs}_$count"
-        cache.get(key)?.let { return@withContext it }
-
-        if (clip.isFreezeFrame && !clip.freezeImagePath.isNullOrBlank()) {
-            val bmp = decodeScaledBitmap(clip.freezeImagePath, 96, 128) ?: return@withContext emptyList()
-            val repeated = List(count) { bmp }
-            cache.put(key, repeated)
-            return@withContext repeated
+    /** Pictures at even steps through a whole file. Trimming a clip never needs new ones. */
+    class Strip(val stepMs: Long, val frames: Map<Int, Bitmap>) {
+        fun at(sourceMs: Long): Bitmap? {
+            val wanted = (sourceMs / stepMs).toInt()
+            return frames[wanted] ?: frames.minByOrNull { kotlin.math.abs(it.key - wanted) }?.value
         }
+    }
 
-        val file = File(clip.path)
-        if (!file.exists() || file.length() == 0L) return@withContext emptyList()
+    private const val MAX_FRAMES = 40
+    private const val FRAME_SIDE = 128
+    private val strips = LruCache<String, Strip>(12)
+    private val thumbs = LruCache<String, Bitmap>(64)
+    private val lock = Mutex()
 
-        val retriever = MediaMetadataRetriever()
-        val frames = mutableListOf<Bitmap>()
-        try {
-            retriever.setDataSource(clip.path)
-            val startUs = clip.safeTrimStartMs * 1000L
-            val spanUs = ((clip.safeTrimEndMs - clip.safeTrimStartMs).coerceAtLeast(100L)) * 1000L
-            for (i in 0 until count) {
-                val frac = if (count == 1) 0f else i.toFloat() / (count - 1).coerceAtLeast(1)
-                val timeUs = startUs + (spanUs * frac).toLong()
-                val raw = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                if (raw != null) {
-                    val scaled = scaleCenter(raw, 88, 112)
-                    if (scaled !== raw) raw.recycle()
-                    frames += scaled
+    fun cached(path: String): Strip? = strips.get(path)
+
+    /** Calls [onStrip] each time a few more pictures are ready. */
+    suspend fun load(path: String, durationMs: Long, onStrip: (Strip) -> Unit) {
+        strips.get(path)?.let { return onStrip(it) }
+        val step = maxOf(1000L, durationMs / MAX_FRAMES + 1)
+        val count = (durationMs / step + 1).toInt()
+        // One file at a time, so that opening a long project does not slow everything down.
+        val strip = lock.withLock {
+            strips.get(path) ?: withContext(Dispatchers.IO) {
+                val frames = LinkedHashMap<Int, Bitmap>()
+                useRetriever(path) { retriever ->
+                    for (i in 0 until count) {
+                        coroutineContext.ensureActive()
+                        frame(retriever, i * step)?.let { frames[i] = it }
+                        if (i % 4 == 0) Strip(step, frames.toMap()).let { withContext(Dispatchers.Main) { onStrip(it) } }
+                    }
                 }
+                Strip(step, frames).also { if (frames.isNotEmpty()) strips.put(path, it) }
             }
-        } catch (_: Exception) {
-            // Return whatever frames were extracted safely
-        } finally {
-            runCatching { retriever.release() }
         }
-        if (frames.isNotEmpty()) {
-            cache.put(key, frames)
-        }
-        frames
+        onStrip(strip)
     }
 
     suspend fun getRepresentativeThumbnail(path: String?, isImage: Boolean = false): Bitmap? = withContext(Dispatchers.IO) {
         if (path.isNullOrBlank()) return@withContext null
-        singleThumbCache.get(path)?.let { return@withContext it }
-        val file = File(path)
-        if (!file.exists() || file.length() == 0L) return@withContext null
-
-        val bmp = if (isImage) {
-            decodeScaledBitmap(path, 220, 220)
+        thumbs.get(path)?.let { return@withContext it }
+        val bitmap = if (isImage) {
+            runCatching { MediaImages.load(path, 256) }.getOrNull()
         } else {
-            val retriever = MediaMetadataRetriever()
-            try {
-                retriever.setDataSource(path)
-                val raw = retriever.getFrameAtTime(300_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                    ?: retriever.getFrameAtTime(0L)
-                raw?.let {
-                    val scaled = scaleCenter(it, 220, 220)
-                    if (scaled !== it) it.recycle()
-                    scaled
-                }
-            } catch (_: Exception) {
-                null
-            } finally {
-                runCatching { retriever.release() }
-            }
+            var found: Bitmap? = null
+            useRetriever(path) { found = frame(it, 300) }
+            found
         }
-
-        if (bmp != null) {
-            singleThumbCache.put(path, bmp)
-        }
-        bmp
+        bitmap?.also { thumbs.put(path, it) }
     }
 
-    private fun decodeScaledBitmap(path: String, targetW: Int, targetH: Int): Bitmap? {
-        return runCatching {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(path, bounds)
-            var sample = 1
-            while (bounds.outWidth / (sample * 2) >= targetW && bounds.outHeight / (sample * 2) >= targetH) {
-                sample *= 2
-            }
-            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-            val raw = BitmapFactory.decodeFile(path, opts) ?: return null
-            val scaled = scaleCenter(raw, targetW, targetH)
-            if (scaled !== raw) raw.recycle()
-            scaled
-        }.getOrNull()
+    private fun frame(retriever: MediaMetadataRetriever, atMs: Long): Bitmap? {
+        val option = MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            retriever.getScaledFrameAtTime(atMs * 1000, option, FRAME_SIDE * 2, FRAME_SIDE * 2)?.let { return it }
+        }
+        val full = retriever.getFrameAtTime(atMs * 1000, option) ?: return null
+        val ratio = FRAME_SIDE * 2f / maxOf(full.width, full.height)
+        if (ratio >= 1f) return full
+        val small = Bitmap.createScaledBitmap(
+            full, (full.width * ratio).toInt().coerceAtLeast(1), (full.height * ratio).toInt().coerceAtLeast(1), true
+        )
+        full.recycle()
+        return small
     }
 
-    private fun scaleCenter(src: Bitmap, maxW: Int, maxH: Int): Bitmap {
-        val ratio = minOf(maxW.toFloat() / src.width.coerceAtLeast(1), maxH.toFloat() / src.height.coerceAtLeast(1))
-        if (ratio >= 1f) return src
-        val w = (src.width * ratio).toInt().coerceAtLeast(1)
-        val h = (src.height * ratio).toInt().coerceAtLeast(1)
-        return Bitmap.createScaledBitmap(src, w, h, true)
+    private inline fun useRetriever(path: String, use: (MediaMetadataRetriever) -> Unit) {
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(path)
+            use(retriever)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The timeline shows a plain block instead of pictures.
+        } finally {
+            runCatching { retriever.release() }
+        }
     }
 }

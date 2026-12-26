@@ -2,6 +2,7 @@ package com.trinity.sample.data.model
 
 import androidx.compose.ui.graphics.Color
 import java.util.UUID
+import kotlin.math.roundToLong
 
 enum class RecordSpeed(val multiplier: Float, val label: String) {
     ULTRA_SLOW(0.25f, "0.25x"),
@@ -25,9 +26,11 @@ enum class CountdownOption(val seconds: Int, val label: String) {
 }
 
 enum class VideoResolutionPreset(val width: Int, val height: Int, val label: String) {
-    SD_540P(544, 960, "540p"),
+    SD_540P(540, 960, "540p"),
     HD_720P(720, 1280, "720p"),
-    FHD_1080P(1080, 1920, "1080p")
+    FHD_1080P(1080, 1920, "1080p");
+
+    val shortSide: Int get() = minOf(width, height)
 }
 
 enum class AspectRatioPreset(val label: String, val ratio: Float?, val subtitle: String) {
@@ -176,9 +179,36 @@ data class PipOverlayItem(
     val opacity: Float = 1.0f,
     val cornerRadiusDp: Float = 12f,
     val startMs: Long = 0L,
-    val endMs: Long = 5000L
+    val endMs: Long = 5000L,
+    /** Length of the source video. 0 for a picture, which can be any length. */
+    val sourceDurationMs: Long = 0L,
+    val trimStartMs: Long = 0L,
+    val volume: Float = 1.0f,
+    val width: Int = 0,
+    val height: Int = 0
 )
 
+enum class SoundKind { MUSIC, VOICE }
+
+/** One sound on the timeline. Sounds may overlap; overlapping ones play together. */
+data class SoundItem(
+    val id: String = UUID.randomUUID().toString(),
+    val kind: SoundKind,
+    val path: String,
+    val title: String,
+    val sourceDurationMs: Long,
+    val startMs: Long = 0L,
+    val trimStartMs: Long = 0L,
+    val trimEndMs: Long = sourceDurationMs,
+    val volume: Float = 1.0f,
+    val fadeInMs: Long = 0L,
+    val fadeOutMs: Long = 0L
+) {
+    val lengthMs: Long get() = (trimEndMs - trimStartMs).coerceAtLeast(0L)
+    val endMs: Long get() = startMs + lengthMs
+}
+
+/** Voice-over as saved by projects made before several sound tracks existed. */
 data class VoiceoverTrack(
     val id: String = UUID.randomUUID().toString(),
     val path: String,
@@ -207,8 +237,30 @@ data class MediaClip(
     val volume: Float = 1.0f,
     val isFromCamera: Boolean = false,
     val isMuted: Boolean = false,
-    val transitionAfter: TransitionPreset = TransitionPreset.NONE
+    val transitionAfter: TransitionPreset = TransitionPreset.NONE,
+    /** Part of [speedCurve] this clip uses. Splitting a clip gives each half its own part. */
+    val curveFrom: Float = 0f,
+    val curveTo: Float = 1f
 ) {
+    /** Speed over the clip as (share of the source, speed), linear in 1/speed between points. */
+    val speedPoints: List<Pair<Float, Float>>
+        get() {
+            val flat = if (speed.isFinite() && speed > 0f && !isFreezeFrame) speed.coerceIn(0.25f, 4f) else 1f
+            if (isFreezeFrame || speedCurve == SpeedCurvePreset.NONE) return listOf(0f to flat, 1f to flat)
+            val points = speedCurve.points
+            if (curveFrom <= 0f && curveTo >= 1f || curveTo <= curveFrom) return points
+            fun speedAt(at: Float): Float {
+                val i = points.indexOfFirst { it.first >= at }.coerceAtLeast(1)
+                val (t0, v0) = points[i - 1]
+                val (t1, v1) = points[i]
+                val u = if (t1 > t0) ((at - t0) / (t1 - t0)).coerceIn(0f, 1f) else 1f
+                return 1f / (1f / v0 + (1f / v1 - 1f / v0) * u)
+            }
+            val inside = points.filter { it.first > curveFrom && it.first < curveTo }
+                .map { (it.first - curveFrom) / (curveTo - curveFrom) to it.second }
+            return listOf(0f to speedAt(curveFrom)) + inside + (1f to speedAt(curveTo))
+        }
+
     val displayWidth: Int
         get() = if (rotationDeg % 180 != 0) height else width
 
@@ -228,28 +280,10 @@ data class MediaClip(
         get() {
             if (isFreezeFrame) return durationMs.coerceAtLeast(200L)
             val raw = (safeTrimEndMs - safeTrimStartMs).coerceAtLeast(100L)
-            @Suppress("USELESS_ELVIS")
-            val safeCurve = (speedCurve as SpeedCurvePreset?) ?: SpeedCurvePreset.NONE
-            val safeSpeed = if (speed.isFinite() && speed > 0f) speed.coerceIn(0.25f, 4.0f) else 1.0f
-            val curveFactor = if (safeCurve == SpeedCurvePreset.NONE) {
-                safeSpeed
-            } else {
-                averageCurveSpeed(safeCurve)
-            }
-            return (raw / curveFactor).toLong().coerceAtLeast(100L)
+            var slowness = 0.0
+            speedPoints.zipWithNext { (t0, v0), (t1, v1) -> slowness += (t1 - t0) * (1.0 / v0 + 1.0 / v1) / 2 }
+            return (raw * slowness).roundToLong().coerceAtLeast(100L)
         }
-
-    private fun averageCurveSpeed(curve: SpeedCurvePreset?): Float {
-        val pts = curve?.points ?: return if (speed.isFinite() && speed > 0f) speed.coerceIn(0.25f, 4.0f) else 1.0f
-        if (pts.size < 2) return if (speed.isFinite() && speed > 0f) speed.coerceIn(0.25f, 4.0f) else 1.0f
-        var integral = 0f
-        for (i in 0 until pts.lastIndex) {
-            val dt = (pts[i + 1].first - pts[i].first).coerceAtLeast(0f)
-            val invAvg = 0.5f * ((1f / pts[i].second.coerceIn(0.25f, 4f)) + (1f / pts[i + 1].second.coerceIn(0.25f, 4f)))
-            integral += dt * invAvg
-        }
-        return if (integral > 0.001f) (1f / integral).coerceIn(0.25f, 4.0f) else 1.0f
-    }
 }
 
 data class FilterPreset(
@@ -310,8 +344,7 @@ data class ExportProfile(
     val hardwareDecode: Boolean = true,
     val hardwareEncode: Boolean = true,
     val maxRecordDurationMs: Long = 30_000L,
-    val saveCopyToGallery: Boolean = true,
-    val bakeShaders: Boolean = true
+    val saveCopyToGallery: Boolean = true
 ) {
     fun estimateFileSizeBytes(totalDurationMs: Long): Long {
         if (totalDurationMs <= 0L) return 0L
@@ -341,10 +374,17 @@ data class EditorSnapshot(
     val originalVolume: Float = 1.0f,
     val musicVolume: Float = 0.7f,
     val musicFadeIn: Boolean = false,
-    val musicFadeOut: Boolean = true
+    val musicFadeOut: Boolean = true,
+    val sounds: List<SoundItem> = emptyList(),
+    /** 1 for projects that kept one music track in [selectedMusic]. See ProjectUpgrade. */
+    val formatVersion: Int = 1
 ) {
-    val effectiveCanvasConfig: CanvasConfig
-        get() = canvasConfig
+    val totalDurationMs: Long
+        get() = clips.sumOf { it.effectiveDurationMs }
+
+    companion object {
+        const val CURRENT_FORMAT = 2
+    }
 }
 
 data class ProjectDraft(
@@ -370,8 +410,7 @@ sealed interface ExportUiState {
         val fileSizeBytes: Long,
         val durationMs: Long,
         val savedToGallery: Boolean,
-        val warnings: List<String> = emptyList(),
-        val bakedShaders: Boolean = false
+        val warnings: List<String> = emptyList()
     ) : ExportUiState
     data class Error(val message: String, val recoverable: Boolean = true) : ExportUiState
 }

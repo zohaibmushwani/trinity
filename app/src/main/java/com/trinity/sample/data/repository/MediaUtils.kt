@@ -6,12 +6,14 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import com.trinity.sample.data.model.MediaClip
 import com.trinity.sample.data.model.MusicTrack
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 object MediaUtils {
+    private const val UNUSED_AFTER_MS = 24 * 60 * 60 * 1000L
+
 
     fun formatTimeMs(ms: Long): String {
         val safe = ms.coerceAtLeast(0L)
@@ -79,36 +81,43 @@ object MediaUtils {
         }
     }
 
-    suspend fun copyPickedVideoToCache(context: Context, uri: Uri): MediaClip? = withContext(Dispatchers.IO) {
-        val dir = File(context.cacheDir, "clips").apply { mkdirs() }
-        val displayName = queryDisplayName(context, uri) ?: "Imported Clip"
-        val outFile = File(dir, "clip_${UUID.randomUUID()}.mp4")
+    /** Media of the user's projects. Not the cache folder, which Android may empty. */
+    fun mediaDir(context: Context): File = File(context.filesDir, "media").apply { mkdirs() }
+
+    /** Deletes imported media that no saved project mentions, such as from a deleted project. */
+    suspend fun deleteUnusedMedia(context: Context, now: Long = System.currentTimeMillis()) = withContext(Dispatchers.IO) {
+        val old = mediaDir(context).listFiles { f -> now - f.lastModified() > UNUSED_AFTER_MS }.orEmpty()
+        if (old.isEmpty()) return@withContext
+        // Raw text, so that a project this version cannot read still protects its media.
+        val projects = File(context.filesDir, "drafts").listFiles().orEmpty().map { it.readText() }
+        old.filter { file -> projects.none { file.name in it } }.forEach { it.delete() }
+    }
+
+    suspend fun copyPickedImage(context: Context, uri: Uri): File? = withContext(Dispatchers.IO) {
+        copy(context, uri, File(mediaDir(context), "image_${UUID.randomUUID()}.jpg"))
+    }
+
+    private fun copy(context: Context, uri: Uri, target: File): File? {
         val copied = runCatching {
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                outFile.outputStream().use { output ->
-                    input.copyTo(output)
-                }
-            } ?: return@withContext null
-            true
-        }.getOrDefault(false)
-        if (!copied || outFile.length() == 0L) return@withContext null
+            context.contentResolver.openInputStream(uri)?.use { input -> target.outputStream().use { input.copyTo(it) } }
+        }.getOrNull()
+        if (copied != null && copied > 0) return target
+        target.delete()
+        return null
+    }
+
+    suspend fun copyPickedVideo(context: Context, uri: Uri): MediaClip? = withContext(Dispatchers.IO) {
+        val displayName = queryDisplayName(context, uri) ?: "Imported Clip"
+        val outFile = File(mediaDir(context), "clip_${UUID.randomUUID()}.mp4")
+        copy(context, uri, outFile) ?: return@withContext null
         inspectVideoFile(outFile.absolutePath, displayName.substringBeforeLast('.'), isFromCamera = false)
     }
 
-    suspend fun copyPickedAudioToCache(context: Context, uri: Uri): MusicTrack? = withContext(Dispatchers.IO) {
-        val dir = File(context.cacheDir, "music").apply { mkdirs() }
+    suspend fun copyPickedAudio(context: Context, uri: Uri): MusicTrack? = withContext(Dispatchers.IO) {
         val displayName = queryDisplayName(context, uri) ?: "Imported Audio"
         val ext = displayName.substringAfterLast('.', "mp3").take(4)
-        val outFile = File(dir, "audio_${UUID.randomUUID()}.$ext")
-        val copied = runCatching {
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                outFile.outputStream().use { output ->
-                    input.copyTo(output)
-                }
-            } ?: return@withContext null
-            true
-        }.getOrDefault(false)
-        if (!copied || outFile.length() == 0L) return@withContext null
+        val outFile = File(mediaDir(context), "audio_${UUID.randomUUID()}.$ext")
+        copy(context, uri, outFile) ?: return@withContext null
         val duration = getAudioDurationMs(outFile.absolutePath).coerceAtLeast(1000L)
         MusicTrack(
             title = displayName.substringBeforeLast('.'),

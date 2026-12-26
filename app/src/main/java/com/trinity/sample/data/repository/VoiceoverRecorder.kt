@@ -3,7 +3,8 @@ package com.trinity.sample.data.repository
 import android.content.Context
 import android.media.MediaRecorder
 import android.os.Build
-import com.trinity.sample.data.model.VoiceoverTrack
+import com.trinity.sample.data.model.SoundItem
+import com.trinity.sample.data.model.SoundKind
 import java.io.File
 import java.util.UUID
 
@@ -23,7 +24,7 @@ class VoiceoverRecorder(private val context: Context) {
     fun start(timelineOffsetMs: Long): Result<Unit> {
         if (recorder != null) return Result.failure(IllegalStateException("Voiceover recording already active."))
         return runCatching {
-            val dir = File(context.cacheDir, "voiceover").apply { mkdirs() }
+            val dir = MediaUtils.mediaDir(context)
             val target = File(dir, "vo_${UUID.randomUUID()}.m4a")
             val mr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 MediaRecorder(context)
@@ -49,7 +50,7 @@ class VoiceoverRecorder(private val context: Context) {
         }
     }
 
-    suspend fun stopAndBuildTrack(indexLabel: Int): Result<VoiceoverTrack> {
+    suspend fun stop(title: String): Result<SoundItem> {
         val mr = recorder ?: return Result.failure(IllegalStateException("Not recording."))
         val file = activeFile ?: return Result.failure(IllegalStateException("Missing audio file."))
         val elapsed = (System.currentTimeMillis() - startWallMs).coerceAtLeast(400L)
@@ -62,15 +63,13 @@ class VoiceoverRecorder(private val context: Context) {
             if (!file.exists() || file.length() == 0L) {
                 throw IllegalStateException("Recorded voiceover file was empty.")
             }
-            val measured = MediaUtils.getAudioDurationMs(file.absolutePath).coerceAtLeast(elapsed)
-            val peaks = AudioWaveformExtractor.extractPeaks(file.absolutePath, bucketCount = 48)
-            VoiceoverTrack(
+            val measured = MediaUtils.getAudioDurationMs(file.absolutePath).takeIf { it > 0 } ?: elapsed
+            SoundItem(
+                kind = SoundKind.VOICE,
                 path = file.absolutePath,
-                label = "Voiceover $indexLabel",
-                startOffsetMs = offset,
-                durationMs = measured,
-                volume = 1.0f,
-                peaks = peaks
+                title = title,
+                sourceDurationMs = measured,
+                startMs = offset
             )
         }.onFailure {
             releaseInternal(deleteFile = true)

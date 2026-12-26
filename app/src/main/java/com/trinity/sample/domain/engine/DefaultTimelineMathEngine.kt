@@ -5,6 +5,7 @@ import com.trinity.sample.data.model.MediaClip
 import com.trinity.sample.data.model.TextOverlayItem
 import java.io.File
 import java.util.UUID
+import kotlin.math.roundToLong
 
 /**
  * Pure Kotlin, deterministic timeline math engine handling all positive, negative, and boundary cases.
@@ -33,7 +34,7 @@ class DefaultTimelineMathEngine(
             val clipEnd = acc + clipEff
             if (clamped < clipEnd || idx == clips.lastIndex) {
                 val elapsedEffective = (clamped - acc).coerceIn(0L, clipEff)
-                val sourceDelta = (elapsedEffective * clip.speed.coerceIn(0.25f, 4.0f)).toLong()
+                val sourceDelta = ClipTimeMap.of(clip).toSourceMs(elapsedEffective.toDouble()).roundToLong()
                 val localMs = (clip.safeTrimStartMs + sourceDelta)
                     .coerceIn(clip.safeTrimStartMs, clip.safeTrimEndMs)
                 return TimelineLocation(clipIndex = idx, localPositionMs = localMs)

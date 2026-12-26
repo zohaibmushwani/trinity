@@ -28,7 +28,6 @@ class StudioPreferencesRepository(context: Context) {
         val HW_ENCODE = booleanPreferencesKey("hw_encode")
         val MAX_DURATION_MS = longPreferencesKey("max_duration_ms")
         val SAVE_GALLERY = booleanPreferencesKey("save_gallery")
-        val BAKE_SHADERS = booleanPreferencesKey("bake_shaders")
     }
 
     val exportProfileFlow: Flow<ExportProfile> = dataStore.data.map { prefs ->
@@ -45,8 +44,7 @@ class StudioPreferencesRepository(context: Context) {
             hardwareDecode = prefs[Keys.HW_DECODE] ?: true,
             hardwareEncode = prefs[Keys.HW_ENCODE] ?: true,
             maxRecordDurationMs = prefs[Keys.MAX_DURATION_MS] ?: 30_000L,
-            saveCopyToGallery = prefs[Keys.SAVE_GALLERY] ?: true,
-            bakeShaders = prefs[Keys.BAKE_SHADERS] ?: true
+            saveCopyToGallery = prefs[Keys.SAVE_GALLERY] ?: true
         )
     }
 
@@ -61,7 +59,6 @@ class StudioPreferencesRepository(context: Context) {
             prefs[Keys.HW_ENCODE] = profile.hardwareEncode
             prefs[Keys.MAX_DURATION_MS] = profile.maxRecordDurationMs
             prefs[Keys.SAVE_GALLERY] = profile.saveCopyToGallery
-            prefs[Keys.BAKE_SHADERS] = profile.bakeShaders
         }
     }
 

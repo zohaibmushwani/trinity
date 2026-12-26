@@ -4,10 +4,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import com.trinity.sample.data.model.MediaClip
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Extracts a crisp PNG freeze-frame from the active clip at [localTimeMs]
@@ -41,7 +41,7 @@ object FreezeFrameHelper {
                 ?: retriever.getFrameAtTime(safeMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                 ?: return@withContext null
 
-            val dir = File(context.cacheDir, "clips").apply { mkdirs() }
+            val dir = MediaUtils.mediaDir(context)
             val outFile = File(dir, "freeze_${UUID.randomUUID()}.png")
             outFile.outputStream().use { stream ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, 95, stream)
