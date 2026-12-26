@@ -1,0 +1,57 @@
+# Guidelines log
+
+Instructions from the project owner, newest last. The original wording is kept.
+
+## 2026-12-27, full brief
+
+> Trinity: turn this into a complete, working video editor for TikTok, Instagram and YouTube, with the features people expect from CapCut, InShot and VN, and a UI that a first-time user finds easier.
+>
+> START FROM
+> - Repo zohaibmushwani/trinity, an Apache 2.0 project by wlanjie (Wang LianJie). Keep the LICENSE, the copyright lines and a credit to the original author in the README.
+> - Read README.md, app/src/main/java/com/trinity/sample/ and library/src/main/cpp/ first. Note what the existing code actually does (MediaCodec/MediaMuxer export, x264/ffmpeg native encoders) before changing it.
+>
+> CLEAN UP FIRST (stage 0, its own commit)
+> - Remove from git: app/build/, the other build outputs, trinity.apk, the xcuserdata files, memory.png and screen_shot.gif if not needed. Add them to .gitignore.
+> - Check secret.gradle and local.properties: no real credentials may stay in the repo. Load secrets from a local, ignored file.
+> - Keep the app building after the clean-up.
+>
+> BEFORE CODING
+> - Research CapCut, InShot, VN and Canva: what people use most, and what they complain about (menus too deep, tiny controls, slow export).
+> - For each main screen (home, timeline, text, audio, export) write 2-3 designs, compare them for a first-time user on a small phone, and pick the simplest one. Record the choice and reason in docs/.
+> - Show me the plan and mockups, and wait for my OK before stage 2.
+>
+> STAGES (each builds, passes its tests, and ends with an APK)
+> 1. Timeline editor: multiple video and audio tracks, drag to trim, split, duplicate, delete, reorder, zoom, snapping to clip edges and beats, and undo/redo for every change.
+> 2. Clip tools: speed, volume and fades, transitions, filters and effects, and keyframes for position, scale, opacity and volume (labelled "animate" in the UI).
+> 3. Text, stickers and images on the video: direct touch, live editing, and playback that does not stop while they are edited.
+> 4. Captions: type or import SRT/LRC and edit them on the timeline.
+> 5. Audio: volume, fades, ducking under voice-over, and voice-over recording.
+> 6. Platform presets: 9:16, 1:1, 16:9 with safe-area guides for TikTok, Reels and Shorts; export presets with size and length estimates.
+> 7. Export: a chosen region only, progress with time left, cancel, keep the project, run in the background, and share to the chosen app.
+> 8. First-run guided start that makes a short video in under two minutes.
+>
+> RULES
+> - Keep the native rendering and encoding in C++ where it is heavy.
+> - All text in string resources with right-to-left and large-text previews.
+> - Every control at least 48 dp, one main action per screen, Undo always visible.
+> - Test on a device before saying a feature works. In each report, list what was tested on a phone, what only in code, and what not at all.
+> - Work on one new branch. Don't push to wlanjie's upstream.
+> - Record each instruction from me in docs/guidelines/GUIDELINES_LOG.md.
+>
+> use small model for small work and big and low medium according to work. Visual test and ux user ease aesthetic usability both balanced.
+>
+> some advance features can be blocked for premium user but the tool will be production ready and usefull for common user.
+
+How it is applied: the plan is shown before stage 1, which is earlier than the brief requires, because the engine choice in stage 1 is the hardest thing to change later. All work goes to the branch `trinity-video-editor`.
+
+## 2026-12-27, the GitHub version changed
+
+> claoud version on github is updated by google ai stdui
+
+How it is applied: the plan starts from commit `c224e2f`, the version made with Google AI Studio.
+
+## 2026-12-27, which app to work on
+
+> you are now only working on this modern editor.
+
+How it is applied: only the Compose editor is developed. The old sample app is kept in `legacy/`, outside the build.
