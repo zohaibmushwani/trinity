@@ -129,6 +129,10 @@ add_library(
         ${FILES_OPENGL}/face_markup_render.cc
         ${FILES_OPENGL}/background.cc)
 
+# The bundled arm64 x264 and FFmpeg assembly is not position independent.
+# Bind their symbols inside libtrinity.so so the shared library can link.
+target_link_options(trinity PRIVATE "-Wl,-Bsymbolic")
+
 set(FFMPEG_LIB ${CMAKE_CURRENT_LIST_DIR}/../../../../extra/ffmpeg/${ANDROID_ABI})
 add_library(avcodec STATIC IMPORTED)
 set_target_properties(avcodec PROPERTIES IMPORTED_LOCATION ${FFMPEG_LIB}/lib/libavcodec.a)
