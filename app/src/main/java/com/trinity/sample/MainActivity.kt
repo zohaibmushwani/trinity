@@ -1,63 +1,149 @@
 package com.trinity.sample
 
-import android.Manifest
-import android.content.Intent
-import androidx.appcompat.app.AppCompatActivity
 import android.os.Bundle
-import android.widget.Button
-import com.github.florent37.runtimepermission.RuntimePermission
-import com.tencent.mars.xlog.Xlog
-import com.trinity.sample.entity.MediaItem
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.trinity.sample.ui.components.StudioToastBanner
+import com.trinity.sample.ui.screens.EditorScreen
+import com.trinity.sample.ui.screens.ExportScreen
+import com.trinity.sample.ui.screens.MusicScreen
+import com.trinity.sample.ui.screens.ProjectsScreen
+import com.trinity.sample.ui.screens.RecordScreen
+import com.trinity.sample.ui.theme.TrinityTheme
+import com.trinity.sample.ui.viewmodel.StudioViewModel
+import kotlinx.coroutines.delay
 
-class MainActivity : AppCompatActivity() {
+object TrinityRoutes {
+    const val PROJECTS = "projects"
+    const val RECORD = "record"
+    const val EDITOR = "editor"
+    const val MUSIC = "music"
+    const val EXPORT = "export"
+}
 
-    companion object {
-        init {
-            System.loadLibrary("trinity")
-        }
-    }
-
+class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
+        enableEdgeToEdge()
+        setContent {
+            TrinityTheme {
+                val navController = rememberNavController()
+                val viewModel: StudioViewModel = viewModel()
+                val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-        requestPermission()
+                val galleryImportLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.PickVisualMedia()
+                ) { uri ->
+                    if (uri != null) {
+                        viewModel.importVideoUri(uri) { ok ->
+                            if (ok) navController.navigate(TrinityRoutes.EDITOR)
+                        }
+                    }
+                }
 
-        findViewById<Button>(R.id.record)
-            .setOnClickListener {
-                val intent = Intent(this, RecordActivity::class.java)
-                startActivity(intent)
+                LaunchedEffect(state.statusToast) {
+                    if (state.statusToast != null) {
+                        delay(2200L)
+                        viewModel.clearToast()
+                    }
+                }
+
+                Box(modifier = Modifier.fillMaxSize()) {
+                    NavHost(
+                        navController = navController,
+                        startDestination = TrinityRoutes.PROJECTS
+                    ) {
+                        composable(TrinityRoutes.PROJECTS) {
+                            ProjectsScreen(
+                                state = state,
+                                onStartRecord = { ratio ->
+                                    viewModel.startNewProject(ratio)
+                                    navController.navigate(TrinityRoutes.RECORD)
+                                },
+                                onImportGallery = {
+                                    galleryImportLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                                    )
+                                },
+                                onOpenDraft = { draft ->
+                                    viewModel.loadDraft(draft)
+                                    navController.navigate(TrinityRoutes.EDITOR)
+                                },
+                                onDuplicateDraft = viewModel::duplicateDraft,
+                                onDeleteDraft = viewModel::deleteDraft,
+                                onDeleteExport = viewModel::deleteExport
+                            )
+                        }
+                        composable(TrinityRoutes.RECORD) {
+                            RecordScreen(
+                                viewModel = viewModel,
+                                onBackToHub = { navController.popBackStack() },
+                                onOpenEditor = { navController.navigate(TrinityRoutes.EDITOR) },
+                                onOpenMusic = { navController.navigate(TrinityRoutes.MUSIC) }
+                            )
+                        }
+                        composable(TrinityRoutes.EDITOR) {
+                            EditorScreen(
+                                state = state,
+                                viewModel = viewModel,
+                                onBack = { navController.popBackStack() },
+                                onOpenMusicPicker = { navController.navigate(TrinityRoutes.MUSIC) },
+                                onOpenExport = { navController.navigate(TrinityRoutes.EXPORT) }
+                            )
+                        }
+                        composable(TrinityRoutes.MUSIC) {
+                            MusicScreen(
+                                viewModel = viewModel,
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+                        composable(TrinityRoutes.EXPORT) {
+                            ExportScreen(
+                                viewModel = viewModel,
+                                onBack = { navController.popBackStack() },
+                                onNewProject = {
+                                    navController.popBackStack(TrinityRoutes.PROJECTS, inclusive = false)
+                                }
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = state.statusToast != null,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .statusBarsPadding()
+                            .padding(top = 68.dp)
+                    ) {
+                        state.statusToast?.let { msg ->
+                            StudioToastBanner(message = msg)
+                        }
+                    }
+                }
             }
-
-        findViewById<Button>(R.id.editor)
-            .setOnClickListener {
-                val intent = Intent(this, EditorActivity::class.java)
-                val mediaItem = MediaItem("/sdcard/DCIM/Camera/no_audio.mp4", "", 540, 960)
-                mediaItem.duration = 14000
-                val mediaItems = mutableListOf<MediaItem>()
-                mediaItems.add(mediaItem)
-                intent.putExtra("medias", mediaItems.toTypedArray())
-                startActivity(intent)
-            }
-
-        findViewById<Button>(R.id.music)
-            .setOnClickListener {
-                val intent = Intent(this, MusicActivity::class.java)
-                startActivity(intent)
-            }
+        }
     }
-
-    private fun requestPermission() {
-        RuntimePermission.askPermission(this, Manifest.permission.CAMERA,
-            Manifest.permission.RECORD_AUDIO,
-            Manifest.permission.WRITE_EXTERNAL_STORAGE,
-            Manifest.permission.READ_EXTERNAL_STORAGE)
-            .onAccepted {
-
-            }
-            .onDenied {
-
-            }
-    }
-
 }

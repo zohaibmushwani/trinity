@@ -1,78 +1,97 @@
 <resources>
-    <string name="app_name">trinity</string>
+    <string name="app_name">Trinity</string>
 
-    <string name="rate_very_slow">极慢</string>
-    <string name="rate_slow">慢</string>
-    <string name="rate_standard">标准</string>
-    <string name="rate_fast">快</string>
-    <string name="rate_very_fast">极快</string>
+    <!-- Record Screen -->
+    <string name="cd_flip_camera">Switch camera</string>
+    <string name="cd_toggle_flash">Toggle flash</string>
+    <string name="cd_filters">Color filters</string>
+    <string name="cd_beauty">Skin smooth</string>
+    <string name="cd_camera_config">Camera settings</string>
+    <string name="cd_mute_audio">Toggle microphone</string>
+    <string name="cd_delete_segment">Delete last segment</string>
+    <string name="cd_import_video">Import video</string>
+    <string name="cd_record_button">Record or stop video</string>
+    <string name="cd_next_editor">Open video editor</string>
+    <string name="cd_pick_music">Select background music</string>
+    <string name="cd_focus_reticle">Manual focus point</string>
 
-    <string-array name="preview_render_preference">
-        <item>FIT</item>
-        <item>CROP</item>
-    </string-array>
+    <string name="label_add_sound">Add Sound</string>
+    <string name="label_import">Import</string>
+    <string name="label_edit">Edit</string>
+    <string name="label_flip">Flip</string>
+    <string name="label_flash">Flash</string>
+    <string name="label_filters">Filters</string>
+    <string name="label_smooth">Smooth</string>
+    <string name="label_config">Config</string>
+    <string name="label_mic">Mic</string>
+    <string name="label_muted">Muted</string>
+    <string name="label_camera_permission_title">Camera Studio Ready</string>
+    <string name="label_camera_permission_body">Grant camera and microphone access to shoot multi-segment clips, or import a video from your library to start editing.</string>
+    <string name="action_grant_camera">Enable Camera</string>
+    <string name="action_import_library">Import Video</string>
+    <string name="label_camera_unavailable">Live camera unavailable on this device</string>
+    <string name="label_camera_unavailable_body">You can still import videos from your device library to trim, grade, mix music, and export MP4 files.</string>
+    <string name="label_duration">Max Duration</string>
+    <string name="label_resolution">Resolution</string>
+    <string name="label_bitrate">Video Bitrate</string>
+    <string name="label_framerate">Frame Rate</string>
+    <string name="label_exposure">Exposure</string>
+    <string name="label_zoom">Zoom</string>
+    <string name="label_hardware_encode">Hardware Encoding</string>
+    <string name="label_beauty_level">Microdermabrasion Level</string>
+    <string name="label_filter_intensity">Filter Intensity</string>
 
-    <string-array name="preview_render_value_preference">
-        <item>"FIT"</item>
-        <item>"CROP"</item>
-    </string-array>
+    <!-- Editor Screen -->
+    <string name="cd_back">Go back</string>
+    <string name="cd_export">Export video</string>
+    <string name="cd_play_pause">Play or pause preview</string>
+    <string name="cd_replace_clip">Replace clip</string>
+    <string name="cd_add_clip">Add clip</string>
+    <string name="cd_remove_clip">Remove clip</string>
+    <string name="cd_undo_effect">Undo last effect</string>
+    <string name="action_export">Export</string>
+    <string name="action_done">Done</string>
+    <string name="tab_clips">Clips</string>
+    <string name="tab_effects">Effects</string>
+    <string name="tab_filters">Filters</string>
+    <string name="tab_music">Music</string>
+    <string name="label_no_clips_title">No Clips Loaded</string>
+    <string name="label_no_clips_body">Record a video clip or import one from your gallery to start multi-segment editing.</string>
+    <string name="label_trim_range">Trim Clip</string>
+    <string name="label_original_volume">Original Audio</string>
+    <string name="label_music_volume">Music Volume</string>
+    <string name="label_effects_hint">Tap an effect to stamp it at the playhead</string>
+    <string name="label_active_effects">Applied Effects</string>
+    <string name="label_undo">Undo</string>
+    <string name="label_clear">Clear</string>
+    <string name="label_change_track">Change Track</string>
+    <string name="label_remove_music">Remove Music</string>
 
-    <string-array name="preview_resolution">
-        <item>1080P</item>
-        <item>720P</item>
-    </string-array>
+    <!-- Music Screen -->
+    <string name="title_music">Background Music</string>
+    <string name="hint_search_music">Search tracks…</string>
+    <string name="action_import_audio">Import Audio</string>
+    <string name="action_use_track">Use Track</string>
+    <string name="category_all">All</string>
+    <string name="category_bundled">Bundled</string>
+    <string name="category_imported">Imported</string>
+    <string name="label_trim_music">Clip Window</string>
 
-    <string-array name="record_resolution">
-        <item>1080P</item>
-        <item>720P</item>
-        <item>540P</item>
-        <item>480P</item>
-        <item>360P</item>
-    </string-array>
-
-    <string-array name="frame_rate">
-        <item>30</item>
-        <item>25</item>
-        <item>24</item>
-        <item>20</item>
-        <item>15</item>
-    </string-array>
-
-    <string-array name="channels">
-        <item>2</item>
-        <item>1</item>
-    </string-array>
-
-    <string-array name="sample_rate">
-        <item>48000</item>
-        <item>44100</item>
-        <item>22050</item>
-    </string-array>
-
-    <string name="filter">滤镜</string>
-    <string name="music">音乐</string>
-    <string name="gif">动图</string>
-    <string name="subtitle">字幕</string>
-    <string name="mv">MV</string>
-    <string name="sound">音效</string>
-    <string name="effect">特效</string>
-    <string name="speed_time">变速</string>
-    <string name="transition">转场</string>
-    <string name="paint">涂鸦</string>
-    <string name="cover">封面</string>
-    <string name="smoother">磨皮</string>
-    <string name="effect_tip">选择位置后, 按住使用效果</string>
-    <string name="undo">撤消</string>
-    <string name="split_screen">分屏</string>
-    <string name="dream">梦幻</string>
-    <string name="dynamic">动感</string>
-
-    <string name="caption_effect_font_category_name">纯文字</string>
-    <string name="caption_effect_bottom_keyboard">键盘</string>
-    <string name="caption_effect_bottom_color">颜色</string>
-    <string name="caption_effect_bottom_font">字体</string>
-    <string name="caption_effect_bottom_animation">特效</string>
-    <string name="text_count_outof">字数超出限制</string>
-    <string name="subtitle_text_color">填充</string>
-    <string name="subtitle_text_stroke">描边</string>
+    <!-- Export Screen -->
+    <string name="title_export">Export Video</string>
+    <string name="label_export_settings">Encoding Profile</string>
+    <string name="label_audio_sample_rate">Sample Rate</string>
+    <string name="label_audio_bitrate">Audio Bitrate</string>
+    <string name="label_hardware_decode">Hardware Decode</string>
+    <string name="label_save_gallery">Save Copy to Gallery</string>
+    <string name="action_start_export">Start Export</string>
+    <string name="action_cancel_export">Cancel</string>
+    <string name="action_share_video">Share MP4</string>
+    <string name="action_new_project">New Recording</string>
+    <string name="label_export_complete">Export Complete</string>
+    <string name="label_export_failed">Export Failed</string>
+    <string name="label_exporting">Muxing MP4…</string>
+    <string name="label_export_summary">Project Summary</string>
+    <string name="label_file_size">File Size</string>
+    <string name="label_output_path">Saved To</string>
 </resources>

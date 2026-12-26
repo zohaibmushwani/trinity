@@ -1,0 +1,6 @@
+{
+  "name": "Trinity",
+  "description": "Short video shooting, multi-segment editing, real-time filters, effects, music mixing, and MP4 export studio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
