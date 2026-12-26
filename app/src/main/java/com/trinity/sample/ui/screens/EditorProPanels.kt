@@ -20,10 +20,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,7 +42,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -58,41 +56,32 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import com.trinity.sample.data.model.CaptionItem
+import com.trinity.sample.R
 import com.trinity.sample.data.model.MediaClip
-import com.trinity.sample.data.model.MusicTrack
 import com.trinity.sample.data.model.PipOverlayItem
-import com.trinity.sample.data.model.StickerOverlayItem
-import com.trinity.sample.data.model.TextOverlayItem
+import com.trinity.sample.data.model.SoundItem
 import com.trinity.sample.data.model.TextStylePreset
-import com.trinity.sample.data.model.VoiceoverTrack
 import com.trinity.sample.data.repository.MediaUtils
 import com.trinity.sample.domain.engine.InterpolationEngine
-import com.trinity.sample.ui.theme.AmberAudio
-import com.trinity.sample.ui.theme.CoralRecord
-import com.trinity.sample.ui.theme.CyanAccent
+import com.trinity.sample.ui.components.labelRes
+import com.trinity.sample.ui.theme.DangerRed
+import com.trinity.sample.ui.theme.SoundAmberText
 import com.trinity.sample.ui.theme.StudioOutline
 import com.trinity.sample.ui.theme.StudioSurfaceHigh
 import com.trinity.sample.ui.theme.TextMuted
+import com.trinity.sample.ui.theme.TextPlum
 import com.trinity.sample.ui.theme.TextPrimary
-import com.trinity.sample.ui.theme.TextSecondary
-import com.trinity.sample.ui.theme.VioletFx
+import com.trinity.sample.ui.theme.VideoBlue
 
 @Composable
 fun TextAndCaptionsPanel(
-    textOverlays: List<TextOverlayItem>,
-    captions: List<CaptionItem>,
-    selectedTextId: String?,
     onAddText: (String, TextStylePreset, String) -> Unit,
-    onSelectText: (String?) -> Unit,
-    onRemoveText: (String) -> Unit,
     onAddCaption: (String) -> Unit,
-    onRemoveCaption: (String) -> Unit,
     onShowMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -109,11 +98,11 @@ fun TextAndCaptionsPanel(
 
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) {
-            onShowMessage("Microphone permission denied.")
+            onShowMessage(context.getString(R.string.message_microphone_unavailable))
             return@rememberLauncherForActivityResult
         }
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            onShowMessage("Voice dictation unavailable on this device. Type captions manually.")
+            onShowMessage(context.getString(R.string.message_dictation_unavailable))
             return@rememberLauncherForActivityResult
         }
         val sr = SpeechRecognizer.createSpeechRecognizer(context)
@@ -125,7 +114,7 @@ fun TextAndCaptionsPanel(
             override fun onEndOfSpeech() { listening = false }
             override fun onError(error: Int) {
                 listening = false
-                onShowMessage("Dictation stopped. Try typing or speaking again.")
+                onShowMessage(context.getString(R.string.message_dictation_stopped))
             }
             override fun onResults(results: Bundle?) {
                 listening = false
@@ -143,24 +132,22 @@ fun TextAndCaptionsPanel(
         }
         runCatching { sr.startListening(intent) }.onFailure {
             listening = false
-            onShowMessage("Speech recognition unavailable.")
+            onShowMessage(context.getString(R.string.message_dictation_unavailable))
         }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            SelectablePill("Title Overlay", !captionMode, AmberAudio) { captionMode = false }
-            SelectablePill("Timed Caption", captionMode, CyanAccent) { captionMode = true }
+            SelectablePill(stringResource(R.string.text_title), !captionMode, TextPlum) { captionMode = false }
+            SelectablePill(stringResource(R.string.text_caption), captionMode, TextPlum) { captionMode = true }
             Spacer(Modifier.weight(1f))
             if (captionMode) {
                 SelectablePill(
-                    label = if (listening) "Listening..." else "Dictate",
+                    label = if (listening) stringResource(R.string.text_listening) else stringResource(R.string.text_dictate),
                     selected = listening,
-                    accent = CoralRecord
+                    accent = VideoBlue
                 ) {
-                    val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                    if (hasPerm) micLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                    else micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    micLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 }
             }
         }
@@ -169,10 +156,10 @@ fun TextAndCaptionsPanel(
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
-                placeholder = { Text(if (captionMode) "Type subtitle line..." else "Enter title text...", fontSize = 13.sp, color = TextMuted) },
+                placeholder = { Text(if (captionMode) stringResource(R.string.text_caption_hint) else stringResource(R.string.text_title_hint), fontSize = 13.sp, color = TextMuted) },
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = if (captionMode) CyanAccent else AmberAudio,
+                    focusedBorderColor = TextPlum,
                     unfocusedBorderColor = StudioOutline,
                     focusedTextColor = TextPrimary,
                     unfocusedTextColor = TextPrimary
@@ -184,65 +171,31 @@ fun TextAndCaptionsPanel(
                     if (captionMode) onAddCaption(input) else onAddText(input, style, colorHex)
                     input = ""
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = if (captionMode) CyanAccent else AmberAudio, contentColor = Color.Black),
+                colors = ButtonDefaults.buttonColors(containerColor = TextPlum, contentColor = Color.White),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.testTag("add_text_or_caption_button")
             ) {
                 Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp))
-                Text("Add", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.add), fontWeight = FontWeight.Bold)
             }
         }
 
         if (!captionMode) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.horizontalScroll(rememberScrollState())) {
                 TextStylePreset.entries.forEach { preset ->
-                    SelectablePill(preset.label, style == preset, AmberAudio) { style = preset }
+                    SelectablePill(stringResource(preset.labelRes), style == preset, TextPlum) { style = preset }
                 }
                 listOf("#FFFFFF", "#FFB84D", "#FF3B5C", "#23BDB1", "#A78BFA").forEach { hex ->
                     Box(
                         modifier = Modifier
-                            .size(26.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
-                            .background(parseHexColor(hex))
-                            .border(2.dp, if (colorHex == hex) Color.White else StudioOutline, CircleShape)
                             .clickable { colorHex = hex }
+                            .padding(8.dp)
+                            .border(if (colorHex == hex) 3.dp else 1.dp, if (colorHex == hex) TextPrimary else StudioOutline, CircleShape)
+                            .padding(4.dp)
+                            .background(parseHexColor(hex), CircleShape)
                     )
-                }
-            }
-            if (textOverlays.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                    textOverlays.forEach { item ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (selectedTextId == item.id) AmberAudio.copy(alpha = 0.22f) else StudioSurfaceHigh)
-                                .border(1.dp, if (selectedTextId == item.id) AmberAudio else StudioOutline, RoundedCornerShape(10.dp))
-                                .clickable { onSelectText(item.id) }
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text(item.text.take(14), style = MaterialTheme.typography.labelSmall, color = TextPrimary)
-                            Spacer(Modifier.width(4.dp))
-                            Icon(Icons.Outlined.DeleteOutline, "Remove", tint = CoralRecord, modifier = Modifier.size(14.dp).clickable { onRemoveText(item.id) })
-                        }
-                    }
-                }
-            }
-        } else if (captions.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                captions.forEach { cap ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(StudioSurfaceHigh)
-                            .border(1.dp, CyanAccent.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Text("${MediaUtils.formatCompactDuration(cap.startMs)} ${cap.text.take(14)}", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
-                        Spacer(Modifier.width(4.dp))
-                        Icon(Icons.Outlined.DeleteOutline, "Remove", tint = CoralRecord, modifier = Modifier.size(14.dp).clickable { onRemoveCaption(cap.id) })
-                    }
                 }
             }
         }
@@ -250,17 +203,7 @@ fun TextAndCaptionsPanel(
 }
 
 @Composable
-fun StickersAndPipPanel(
-    stickers: List<StickerOverlayItem>,
-    pipOverlays: List<PipOverlayItem>,
-    selectedPipId: String?,
-    onAddSticker: (String, String) -> Unit,
-    onRemoveSticker: (String) -> Unit,
-    onImportPip: (android.net.Uri) -> Unit,
-    onSelectPip: (String?) -> Unit,
-    onUpdatePip: (String, (PipOverlayItem) -> PipOverlayItem) -> Unit,
-    onRemovePip: (String) -> Unit
-) {
+fun StickersAndPipPanel(onAddSticker: (String, String) -> Unit, onImportPip: (android.net.Uri) -> Unit) {
     val pipPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) onImportPip(uri)
     }
@@ -282,9 +225,9 @@ fun StickersAndPipPanel(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)
         ) {
-            ToolActionChip(Icons.Outlined.AddPhotoAlternate, "Add PIP", {
+            ToolActionChip(Icons.Outlined.AddPhotoAlternate, stringResource(R.string.add_picture_or_video), {
                 pipPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-            }, tint = VioletFx, testTag = "action_add_pip")
+            }, tint = VideoBlue, testTag = "action_add_pip")
             palette.forEach { (glyph, label) ->
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -293,46 +236,28 @@ fun StickersAndPipPanel(
                         .background(StudioSurfaceHigh)
                         .border(1.dp, StudioOutline, RoundedCornerShape(12.dp))
                         .clickable { onAddSticker(glyph, label) }
+                        .heightIn(min = 48.dp)
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Text(glyph, fontSize = 20.sp)
-                    Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = TextMuted)
+                    Text(label, style = MaterialTheme.typography.labelSmall, color = TextMuted)
                 }
             }
         }
+    }
+}
 
-        val activePip = pipOverlays.find { it.id == selectedPipId } ?: pipOverlays.firstOrNull()
-        if (activePip != null) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp)) {
-                Text("PIP: ${activePip.displayName}", style = MaterialTheme.typography.labelSmall, color = VioletFx, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Icon(Icons.Outlined.DeleteOutline, "Delete PIP", tint = CoralRecord, modifier = Modifier.size(18.dp).clickable { onRemovePip(activePip.id) })
-            }
-            StudioLabeledSlider("Size", activePip.scale, 0.18f..0.72f, "${(activePip.scale * 100).toInt()}%", VioletFx) { v ->
-                onUpdatePip(activePip.id) { it.copy(scale = v) }
-            }
-            StudioLabeledSlider("Opacity", activePip.opacity, 0.2f..1.0f, "${(activePip.opacity * 100).toInt()}%", CyanAccent) { v ->
-                onUpdatePip(activePip.id) { it.copy(opacity = v) }
-            }
-            StudioLabeledSlider("Corners", activePip.cornerRadiusDp, 0f..32f, "${activePip.cornerRadiusDp.toInt()}dp", AmberAudio) { v ->
-                onUpdatePip(activePip.id) { it.copy(cornerRadiusDp = v) }
-            }
-        } else if (stickers.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
-                stickers.forEach { st ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(StudioSurfaceHigh)
-                            .border(1.dp, CoralRecord.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Text("${st.glyph} ${st.label}", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
-                        Spacer(Modifier.width(4.dp))
-                        Icon(Icons.Outlined.DeleteOutline, "Remove", tint = CoralRecord, modifier = Modifier.size(14.dp).clickable { onRemoveSticker(st.id) })
-                    }
-                }
-            }
+/** Size and look of a picture or video that lies over the main video. */
+@Composable
+fun OverlayLookPanel(item: PipOverlayItem, onUpdate: ((PipOverlayItem) -> PipOverlayItem) -> Unit) {
+    @Composable
+    fun percent(value: Float) = stringResource(R.string.percent, (value * 100).toInt())
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        StudioLabeledSlider(stringResource(R.string.look_size), item.scale, 0.1f..1f, percent(item.scale), VideoBlue) { v -> onUpdate { it.copy(scale = v) } }
+        StudioLabeledSlider(stringResource(R.string.look_opacity), item.opacity, 0.1f..1f, percent(item.opacity), VideoBlue) { v -> onUpdate { it.copy(opacity = v) } }
+        StudioLabeledSlider(stringResource(R.string.look_corners), item.cornerRadiusDp / 48f, 0f..1f, percent(item.cornerRadiusDp / 48f), VideoBlue) { v -> onUpdate { it.copy(cornerRadiusDp = v * 48f) } }
+        if (item.isVideo) {
+            StudioLabeledSlider(stringResource(R.string.volume), item.volume, 0f..1f, percent(item.volume), VideoBlue) { v -> onUpdate { it.copy(volume = v) } }
         }
     }
 }
@@ -358,17 +283,17 @@ fun KeyframesPanel(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)
         ) {
-            Icon(Icons.Rounded.Diamond, null, tint = AmberAudio, modifier = Modifier.size(16.dp))
-            Text("Keyframes (${clip.keyframes.size}) @ ${MediaUtils.formatTimeMs(localTimeOffsetMs)}", style = MaterialTheme.typography.labelMedium, color = TextPrimary, modifier = Modifier.weight(1f))
-            SelectablePill("Pin Frame", true, AmberAudio) {
+            Icon(Icons.Rounded.Diamond, null, tint = SoundAmberText, modifier = Modifier.size(16.dp))
+            Text(stringResource(R.string.animate_hint), style = MaterialTheme.typography.labelMedium, color = TextPrimary, modifier = Modifier.weight(1f))
+            SelectablePill(stringResource(R.string.animate_pin), true, VideoBlue) {
                 onAddOrUpdateKeyframe(scale, offsetX, offsetY, rotation, opacity)
             }
         }
-        StudioLabeledSlider("Scale", scale, 0.5f..2.4f, "%.2fx".format(scale), AmberAudio) { scale = it }
-        StudioLabeledSlider("Pan X", offsetX, -0.45f..0.45f, "%+.0f%%".format(offsetX * 100), CyanAccent) { offsetX = it }
-        StudioLabeledSlider("Pan Y", offsetY, -0.45f..0.45f, "%+.0f%%".format(offsetY * 100), CyanAccent) { offsetY = it }
-        StudioLabeledSlider("Rotate", rotation, -180f..180f, "${rotation.toInt()}°", VioletFx) { rotation = it }
-        StudioLabeledSlider("Opacity", opacity, 0f..1f, "${(opacity * 100).toInt()}%", CoralRecord) { opacity = it }
+        StudioLabeledSlider(stringResource(R.string.look_size), scale, 0.5f..2.4f, "%.2fx".format(scale), VideoBlue) { scale = it }
+        StudioLabeledSlider(stringResource(R.string.animate_sideways), offsetX, -0.45f..0.45f, "%+.0f%%".format(offsetX * 100), VideoBlue) { offsetX = it }
+        StudioLabeledSlider(stringResource(R.string.animate_up_down), offsetY, -0.45f..0.45f, "%+.0f%%".format(offsetY * 100), VideoBlue) { offsetY = it }
+        StudioLabeledSlider(stringResource(R.string.animate_turn), rotation, -180f..180f, "${rotation.toInt()}°", VideoBlue) { rotation = it }
+        StudioLabeledSlider(stringResource(R.string.look_opacity), opacity, 0f..1f, "${(opacity * 100).toInt()}%", VideoBlue) { opacity = it }
 
         if (clip.keyframes.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
@@ -378,12 +303,13 @@ fun KeyframesPanel(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .background(StudioSurfaceHigh)
-                            .border(1.dp, AmberAudio.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .border(1.dp, SoundAmberText.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                            .padding(start = 12.dp)
                     ) {
-                        Text(MediaUtils.formatTimeMs(kf.timeOffsetMs), style = MaterialTheme.typography.labelSmall, color = AmberAudio)
-                        Spacer(Modifier.width(4.dp))
-                        Icon(Icons.Outlined.DeleteOutline, "Remove", tint = CoralRecord, modifier = Modifier.size(14.dp).clickable { onRemoveKeyframe(kf.id) })
+                        Text(MediaUtils.formatTimeMs(kf.timeOffsetMs), style = MaterialTheme.typography.labelMedium, color = TextPrimary)
+                        IconButton(onClick = { onRemoveKeyframe(kf.id) }) {
+                            Icon(Icons.Outlined.DeleteOutline, stringResource(R.string.tool_delete), tint = DangerRed)
+                        }
                     }
                 }
             }
@@ -391,87 +317,65 @@ fun KeyframesPanel(
     }
 }
 
+/** Adding sound, and how loud everything is. */
 @Composable
-fun AudioProPanel(
-    selectedMusic: MusicTrack?,
+fun SoundPanel(
     originalVolume: Float,
     musicVolume: Float,
-    musicFadeIn: Boolean,
-    musicFadeOut: Boolean,
-    isRecordingVoiceover: Boolean,
-    voiceovers: List<VoiceoverTrack>,
-    beatCount: Int,
+    isRecordingVoice: Boolean,
+    hasMusic: Boolean,
+    hasBeats: Boolean,
     onOpenMusicPicker: () -> Unit,
-    onRemoveMusic: () -> Unit,
+    onStartVoice: () -> Unit,
+    onStopVoice: () -> Unit,
     onOriginalVolumeChange: (Float) -> Unit,
     onMusicVolumeChange: (Float) -> Unit,
-    onFadeInChange: (Boolean) -> Unit,
-    onFadeOutChange: (Boolean) -> Unit,
-    onStartVoiceover: () -> Unit,
-    onStopVoiceover: () -> Unit,
-    onRemoveVoiceover: (String) -> Unit,
-    onPinBeat: () -> Unit,
-    onAutoBeats: () -> Unit,
+    onMarkBeat: () -> Unit,
+    onFindBeats: () -> Unit,
     onClearBeats: () -> Unit,
     onShowMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val voPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) onStartVoiceover() else onShowMessage("Microphone permission needed for voiceover.")
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) onStartVoice() else onShowMessage(context.getString(R.string.message_microphone_unavailable))
     }
-
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp)
         ) {
-            ToolActionChip(Icons.Outlined.MusicNote, if (selectedMusic == null) "Add Music" else "Change", onOpenMusicPicker, tint = CyanAccent, testTag = "audio_open_music")
-            if (isRecordingVoiceover) {
-                ToolActionChip(Icons.Rounded.Stop, "Stop Rec", onStopVoiceover, tint = CoralRecord, testTag = "audio_stop_voiceover")
+            ToolActionChip(Icons.Outlined.MusicNote, stringResource(R.string.sound_add_music), onOpenMusicPicker, testTag = "audio_open_music")
+            if (isRecordingVoice) {
+                ToolActionChip(Icons.Rounded.Stop, stringResource(R.string.sound_stop_voice), onStopVoice, tint = DangerRed, testTag = "audio_stop_voiceover")
             } else {
-                ToolActionChip(Icons.Rounded.Mic, "Voiceover", {
+                ToolActionChip(Icons.Rounded.Mic, stringResource(R.string.sound_record_voice), {
                     val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                    if (granted) onStartVoiceover() else voPermission.launch(Manifest.permission.RECORD_AUDIO)
-                }, tint = CoralRecord, testTag = "audio_start_voiceover")
-            }
-            ToolActionChip(Icons.Rounded.GraphicEq, "Pin Beat", onPinBeat, tint = AmberAudio, testTag = "audio_pin_beat")
-            ToolActionChip(Icons.Rounded.Diamond, "Auto Beats", onAutoBeats, tint = VioletFx)
-            if (beatCount > 0) ToolActionChip(Icons.Outlined.DeleteOutline, "Clear ($beatCount)", onClearBeats, tint = CoralRecord)
-            if (selectedMusic != null) ToolActionChip(Icons.Outlined.DeleteOutline, "Remove BGM", onRemoveMusic, tint = TextMuted)
-        }
-
-        StudioLabeledSlider("Clip Vol", originalVolume, 0f..1f, "${(originalVolume * 100).toInt()}%", TextPrimary, onOriginalVolumeChange)
-        StudioLabeledSlider("BGM Vol", musicVolume, 0f..1f, "${(musicVolume * 100).toInt()}%", CyanAccent, onMusicVolumeChange)
-
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(horizontal = 14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Fade In", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                Switch(checked = musicFadeIn, onCheckedChange = onFadeInChange)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Fade Out", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                Switch(checked = musicFadeOut, onCheckedChange = onFadeOutChange)
+                    if (granted) onStartVoice() else permission.launch(Manifest.permission.RECORD_AUDIO)
+                }, testTag = "audio_start_voiceover")
             }
         }
-
-        if (voiceovers.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
-                voiceovers.forEach { vo ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(StudioSurfaceHigh)
-                            .border(1.dp, CoralRecord.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Text("${vo.label} (${MediaUtils.formatCompactDuration(vo.durationMs)})", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
-                        IconButton(onClick = { onRemoveVoiceover(vo.id) }, modifier = Modifier.size(20.dp)) {
-                            Icon(Icons.Outlined.DeleteOutline, "Delete voiceover", tint = CoralRecord, modifier = Modifier.size(14.dp))
-                        }
-                    }
-                }
-            }
+        StudioLabeledSlider(stringResource(R.string.volume_video), originalVolume, 0f..1f, stringResource(R.string.percent, (originalVolume * 100).toInt()), VideoBlue, onOriginalVolumeChange)
+        StudioLabeledSlider(stringResource(R.string.volume_music), musicVolume, 0f..1f, stringResource(R.string.percent, (musicVolume * 100).toInt()), VideoBlue, onMusicVolumeChange)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp)
+        ) {
+            if (hasMusic) ToolActionChip(Icons.Rounded.GraphicEq, stringResource(R.string.beats_find), onFindBeats)
+            ToolActionChip(Icons.Rounded.Diamond, stringResource(R.string.beats_mark), onMarkBeat, testTag = "audio_pin_beat")
+            if (hasBeats) ToolActionChip(Icons.Outlined.DeleteOutline, stringResource(R.string.beats_clear), onClearBeats, tint = DangerRed)
         }
+    }
+}
+
+/** Volume and fades of one sound. */
+@Composable
+fun VolumePanel(sound: SoundItem, onUpdate: ((SoundItem) -> SoundItem) -> Unit) {
+    val longest = (sound.lengthMs / 2).coerceIn(1L, 5000L).toFloat()
+    @Composable
+    fun seconds(ms: Long) = stringResource(R.string.seconds, "%.1f".format(ms / 1000f))
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        StudioLabeledSlider(stringResource(R.string.volume), sound.volume, 0f..1f, stringResource(R.string.percent, (sound.volume * 100).toInt()), VideoBlue) { v -> onUpdate { it.copy(volume = v) } }
+        StudioLabeledSlider(stringResource(R.string.fade_in), sound.fadeInMs.toFloat(), 0f..longest, seconds(sound.fadeInMs), VideoBlue) { v -> onUpdate { it.copy(fadeInMs = v.toLong()) } }
+        StudioLabeledSlider(stringResource(R.string.fade_out), sound.fadeOutMs.toFloat(), 0f..longest, seconds(sound.fadeOutMs), VideoBlue) { v -> onUpdate { it.copy(fadeOutMs = v.toLong()) } }
     }
 }

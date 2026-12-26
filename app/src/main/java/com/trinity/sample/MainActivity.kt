@@ -19,6 +19,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -56,10 +58,16 @@ class MainActivity : ComponentActivity() {
                     ActivityResultContracts.PickVisualMedia()
                 ) { uri ->
                     if (uri != null) {
+                        viewModel.startNewProject()
                         viewModel.importVideoUri(uri) { ok ->
                             if (ok) navController.navigate(TrinityRoutes.EDITOR)
                         }
                     }
+                }
+
+                LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+                    viewModel.player.pause()
+                    viewModel.saveNow()
                 }
 
                 LaunchedEffect(state.statusToast) {

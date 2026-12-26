@@ -55,3 +55,11 @@ How it is applied: the plan starts from commit `c224e2f`, the version made with 
 > you are now only working on this modern editor.
 
 How it is applied: only the Compose editor is developed. The old sample app is kept in `legacy/`, outside the build.
+
+## 2026-12-27, the plan is approved
+
+> Approve and start stage 1
+
+(Chosen on the question "Approve the plan and screen designs so stage 1 can start?")
+
+How it is applied: stage 1 is built from `docs/PLAN.md` and the approved designs.

@@ -2,8 +2,10 @@ package com.trinity.sample.ui.viewmodel
 
 import android.app.Application
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.trinity.sample.R
 import com.trinity.sample.TrinityApp
 import com.trinity.sample.data.model.AspectRatioPreset
 import com.trinity.sample.data.model.CanvasConfig
@@ -25,56 +27,48 @@ import com.trinity.sample.data.model.MusicTrack
 import com.trinity.sample.data.model.PipOverlayItem
 import com.trinity.sample.data.model.ProjectDraft
 import com.trinity.sample.data.model.RecordSpeed
+import com.trinity.sample.data.model.SoundItem
+import com.trinity.sample.data.model.SoundKind
 import com.trinity.sample.data.model.SpeedCurvePreset
 import com.trinity.sample.data.model.StickerOverlayItem
 import com.trinity.sample.data.model.TextOverlayItem
 import com.trinity.sample.data.model.TextStylePreset
-import com.trinity.sample.data.model.TransitionPreset
-import com.trinity.sample.data.model.VoiceoverTrack
-import com.trinity.sample.data.repository.AudioWaveformExtractor
 import com.trinity.sample.data.repository.FreezeFrameHelper
 import com.trinity.sample.data.repository.MediaUtils
 import com.trinity.sample.data.repository.VoiceoverRecorder
-import com.trinity.sample.domain.engine.CommandHistory
-import com.trinity.sample.domain.engine.EditorToolExtension
+import com.trinity.sample.domain.engine.ClipTimeMap
+import com.trinity.sample.domain.engine.EditHistory
+import com.trinity.sample.domain.engine.ItemKind
+import com.trinity.sample.domain.engine.ItemRef
+import com.trinity.sample.domain.engine.TimelineEditor
+import com.trinity.sample.engine.ProjectPlayer
+import com.trinity.sample.engine.Waveform
+import java.util.UUID
+import kotlin.math.abs
+import kotlin.math.roundToLong
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.io.File
-import java.util.UUID
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class StudioUiState(
     val activeDraftId: String = UUID.randomUUID().toString(),
-    val projectTitle: String = "Untitled Edit",
-    val clips: List<MediaClip> = emptyList(),
-    val selectedClipIndex: Int = 0,
+    val projectTitle: String = "",
+    val project: EditorSnapshot = newProject(),
+    /** The item the user tapped on the timeline or the picture. */
+    val selection: ItemRef? = null,
     val filters: List<FilterPreset> = emptyList(),
-    val selectedFilterId: String = "original",
-    val filterIntensity: Float = 1.0f,
-    val adjustments: ColorAdjustments = ColorAdjustments(),
-    val canvasConfig: CanvasConfig = CanvasConfig(),
     val effects: List<EffectPreset> = emptyList(),
-    val appliedEffects: List<EffectSegment> = emptyList(),
-    val textOverlays: List<TextOverlayItem> = emptyList(),
-    val selectedTextId: String? = null,
-    val captions: List<CaptionItem> = emptyList(),
-    val stickers: List<StickerOverlayItem> = emptyList(),
-    val selectedStickerId: String? = null,
-    val pipOverlays: List<PipOverlayItem> = emptyList(),
-    val selectedPipId: String? = null,
-    val voiceovers: List<VoiceoverTrack> = emptyList(),
     val isRecordingVoiceover: Boolean = false,
-    val beatMarkersMs: List<Long> = emptyList(),
-    val bgmPeaks: List<Float> = emptyList(),
     val musicLibrary: List<MusicTrack> = emptyList(),
-    val selectedMusic: MusicTrack? = null,
-    val originalVolume: Float = 1.0f,
-    val musicVolume: Float = 0.7f,
-    val musicFadeIn: Boolean = false,
-    val musicFadeOut: Boolean = true,
     val recordSpeed: RecordSpeed = RecordSpeed.NORMAL,
     val countdownOption: CountdownOption = CountdownOption.OFF,
     val showGridGuide: Boolean = false,
@@ -88,82 +82,72 @@ data class StudioUiState(
     val canRedo: Boolean = false,
     val drafts: List<ProjectDraft> = emptyList(),
     val recentExports: List<ExportedVideoItem> = emptyList(),
-    val extensions: List<EditorToolExtension> = emptyList(),
     val exportProfile: ExportProfile = ExportProfile(),
     val exportState: ExportUiState = ExportUiState.Idle,
     val isImporting: Boolean = false,
     val statusToast: String? = null
 ) {
-    val aspectRatio: AspectRatioPreset
-        get() = canvasConfig.aspectRatio
+    val clips: List<MediaClip> get() = project.clips
+    val canvasConfig: CanvasConfig get() = project.canvasConfig
+    val adjustments: ColorAdjustments get() = project.adjustments
+    val appliedEffects: List<EffectSegment> get() = project.appliedEffects
+    val selectedFilterId: String get() = project.selectedFilterId
+    val filterIntensity: Float get() = project.filterIntensity
+    val totalDurationMs: Long get() = project.totalDurationMs
+    val selectedFilter: FilterPreset? get() = filters.find { it.id == selectedFilterId } ?: filters.firstOrNull()
 
-    val selectedFilter: FilterPreset?
-        get() = filters.find { it.id == selectedFilterId } ?: filters.firstOrNull()
+    /** The library track of the first song in the project. */
+    val selectedMusic: MusicTrack?
+        get() = project.sounds.firstOrNull { it.kind == SoundKind.MUSIC }
+            ?.let { sound -> musicLibrary.find { it.path == sound.path } }
 
-    val totalDurationMs: Long
-        get() = clips.sumOf { it.effectiveDurationMs }
-
-    val selectedClip: MediaClip?
-        get() = clips.getOrNull(selectedClipIndex) ?: clips.firstOrNull()
-
-    fun toSnapshot(): EditorSnapshot = EditorSnapshot(
-        clips = clips,
-        selectedClipIndex = selectedClipIndex,
-        appliedEffects = appliedEffects,
-        textOverlays = textOverlays,
-        captions = captions,
-        stickers = stickers,
-        pipOverlays = pipOverlays,
-        voiceovers = voiceovers,
-        beatMarkersMs = beatMarkersMs,
-        bgmPeaks = bgmPeaks,
-        adjustments = adjustments,
-        aspectRatio = canvasConfig.aspectRatio,
-        canvasConfig = canvasConfig,
-        selectedFilterId = selectedFilterId,
-        filterIntensity = filterIntensity,
-        selectedMusic = selectedMusic,
-        originalVolume = originalVolume,
-        musicVolume = musicVolume,
-        musicFadeIn = musicFadeIn,
-        musicFadeOut = musicFadeOut
-    )
+    companion object {
+        fun newProject(aspectRatio: AspectRatioPreset = AspectRatioPreset.PORTRAIT_9_16) = EditorSnapshot(
+            aspectRatio = aspectRatio,
+            canvasConfig = CanvasConfig(aspectRatio = aspectRatio),
+            formatVersion = EditorSnapshot.CURRENT_FORMAT
+        )
+    }
 }
 
 class StudioViewModel(application: Application) : AndroidViewModel(application) {
     private val container = (application as TrinityApp).container
     private val catalogRepo = container.assetCatalogRepository
     private val prefsRepo = container.preferencesRepository
-    private val bakedExportStrategy = container.bakedExportStrategy
-    private val fastRemuxStrategy = container.fastRemuxStrategy
-    private val timelineMath = container.timelineMathEngine
     private val draftRepo = container.draftRepository
     private val voiceoverRecorder = VoiceoverRecorder(application)
 
-    private val history = CommandHistory<EditorSnapshot>(maxCapacity = 40)
-    private val _uiState = MutableStateFlow(StudioUiState(extensions = container.registeredExtensions))
+    private val history = EditHistory<EditorSnapshot>()
+    private val _uiState = MutableStateFlow(StudioUiState())
     val uiState: StateFlow<StudioUiState> = _uiState.asStateFlow()
 
+    val player = ProjectPlayer(application, container.pcmCache)
+    private val playheadMs: Long get() = player.positionMs.value
+
     private var exportJob: Job? = null
+    private var dragBase: EditorSnapshot? = null
+
+    private data class Saved(val id: String, val title: String, val project: EditorSnapshot)
+
+    private val saveLock = Mutex()
+    private var lastSaved: Saved? = null
 
     init {
         viewModelScope.launch {
             val filters = catalogRepo.loadFilters()
             val effects = catalogRepo.loadEffects()
             val bundledMusic = catalogRepo.ensureBundledMusicTrack()
-            _uiState.update { state ->
-                state.copy(
-                    filters = filters,
-                    effects = effects,
-                    musicLibrary = listOf(bundledMusic)
-                )
-            }
+            _uiState.update { it.copy(filters = filters, effects = effects, musicLibrary = it.musicLibrary + bundledMusic) }
         }
         viewModelScope.launch {
-            prefsRepo.exportProfileFlow.collect { profile ->
-                _uiState.update { it.copy(exportProfile = profile) }
-            }
+            prefsRepo.exportProfileFlow.collect { profile -> _uiState.update { it.copy(exportProfile = profile) } }
         }
+        viewModelScope.launch {
+            _uiState.map { it.project to it.filters }.distinctUntilChanged()
+                .collect { (project, filters) -> player.setProject(project, filters) }
+        }
+        viewModelScope.launch { autosave() }
+        viewModelScope.launch { MediaUtils.deleteUnusedMedia(application) }
         refreshLibrary()
     }
 
@@ -177,50 +161,109 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun clearToast() = _uiState.update { it.copy(statusToast = null) }
     fun showToast(message: String) = _uiState.update { it.copy(statusToast = message) }
+    private fun say(@StringRes text: Int, vararg values: Any) = showToast(getApplication<Application>().getString(text, *values))
 
-    private fun pushHistory() {
-        history.push(_uiState.value.toSnapshot())
-        _uiState.update { it.copy(canUndo = history.canUndo, canRedo = history.canRedo) }
+    // --- Changing the project. Every change goes through one of these, so it can be undone. ---
+
+    /** One change, one undo step. Returns false if nothing changed. */
+    private fun edit(change: (EditorSnapshot) -> EditorSnapshot): Boolean {
+        endGesture()
+        val before = _uiState.value.project
+        val after = change(before)
+        if (after == before) return false
+        history.record(before)
+        setProject(after)
+        return true
     }
 
-    private fun applySnapshot(snapshot: EditorSnapshot) {
-        _uiState.update {
-            it.copy(
-                clips = snapshot.clips,
-                selectedClipIndex = snapshot.selectedClipIndex.coerceIn(0, (snapshot.clips.size - 1).coerceAtLeast(0)),
-                appliedEffects = snapshot.appliedEffects,
-                textOverlays = snapshot.textOverlays,
-                captions = snapshot.captions,
-                stickers = snapshot.stickers,
-                pipOverlays = snapshot.pipOverlays,
-                voiceovers = snapshot.voiceovers,
-                beatMarkersMs = snapshot.beatMarkersMs,
-                bgmPeaks = snapshot.bgmPeaks,
-                adjustments = snapshot.adjustments,
-                canvasConfig = snapshot.canvasConfig,
-                selectedFilterId = snapshot.selectedFilterId,
-                filterIntensity = snapshot.filterIntensity,
-                selectedMusic = snapshot.selectedMusic,
-                originalVolume = snapshot.originalVolume,
-                musicVolume = snapshot.musicVolume,
-                musicFadeIn = snapshot.musicFadeIn,
-                musicFadeOut = snapshot.musicFadeOut,
-                canUndo = history.canUndo,
-                canRedo = history.canRedo
-            )
+    /** Many small changes while a finger is down. They become one undo step per [key]. */
+    private fun gesture(key: String, change: (EditorSnapshot) -> EditorSnapshot) {
+        val before = _uiState.value.project
+        val after = change(before)
+        if (after == before) return
+        history.recordGesture(key, before)
+        setProject(after)
+    }
+
+    /** Call when the finger leaves a slider or a dragged item. */
+    fun endGesture() = history.endGesture()
+
+    /** During a timeline drag every step is worked out from the project as it was at the start. */
+    fun startDrag() {
+        endGesture()
+        dragBase = _uiState.value.project
+    }
+
+    fun drag(change: (EditorSnapshot) -> EditorSnapshot) {
+        val base = dragBase ?: return
+        setProject(change(base))
+    }
+
+    fun endDrag() {
+        val base = dragBase ?: return
+        dragBase = null
+        if (_uiState.value.project != base) {
+            history.record(base)
+            showHistory()
         }
     }
 
+    private fun setProject(project: EditorSnapshot) {
+        _uiState.update { state ->
+            val selection = state.selection?.takeIf { TimelineEditor.span(project, it) != null }
+            state.copy(project = project, selection = selection, canUndo = history.canUndo, canRedo = history.canRedo)
+        }
+    }
+
+    private fun showHistory() = _uiState.update { it.copy(canUndo = history.canUndo, canRedo = history.canRedo) }
+
     fun undo() {
-        val restored = history.undo(_uiState.value.toSnapshot()) ?: return
-        applySnapshot(restored)
-        showToast("Undid last action")
+        if (dragBase != null) return
+        history.undo(_uiState.value.project)?.let(::setProject)
     }
 
     fun redo() {
-        val restored = history.redo(_uiState.value.toSnapshot()) ?: return
-        applySnapshot(restored)
-        showToast("Redid action")
+        if (dragBase != null) return
+        history.redo(_uiState.value.project)?.let(::setProject)
+    }
+
+    // --- Timeline ---
+
+    fun select(item: ItemRef?) = _uiState.update { state ->
+        val index = if (item?.kind == ItemKind.CLIP) state.clips.indexOfFirst { it.id == item.id } else -1
+        val project = if (index >= 0) state.project.copy(selectedClipIndex = index) else state.project
+        state.copy(selection = item, project = project)
+    }
+
+    /** Splits the selected item, or the clip under the playhead. */
+    fun split() {
+        val at = playheadMs
+        val project = _uiState.value.project
+        val item = _uiState.value.selection ?: clipAt(project, at) ?: return
+        if (!edit { TimelineEditor.split(it, item, at) }) say(R.string.message_split_too_close)
+    }
+
+    fun duplicate(item: ItemRef) {
+        edit { TimelineEditor.duplicate(it, item) }
+    }
+
+    fun delete(item: ItemRef) {
+        if (edit { TimelineEditor.delete(it, item) }) say(R.string.message_deleted)
+    }
+
+    /** Moves a clip one or more places. Dragging on the timeline does the same. */
+    fun moveClip(id: String, by: Int) {
+        edit { p -> TimelineEditor.reorder(p, id, p.clips.indexOfFirst { it.id == id } + by) }
+    }
+
+    private fun clipAt(project: EditorSnapshot, atMs: Long): ItemRef? = TimelineEditor.spans(project)
+        .filter { it.ref.kind == ItemKind.CLIP }.lastOrNull { it.startMs <= atMs }?.ref
+
+    /** Start and end for a new item at the playhead, inside the video. */
+    private fun roomAtPlayhead(lengthMs: Long): Pair<Long, Long> {
+        val end = _uiState.value.totalDurationMs.coerceAtLeast(3000L)
+        val start = playheadMs.coerceIn(0L, (end - 500L).coerceAtLeast(0L))
+        return start to (start + lengthMs).coerceAtMost(end)
     }
 
     // --- Camera Controls ---
@@ -247,659 +290,403 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         state.copy(countdownOption = next)
     }
 
-    // --- Clips, Curves, Keyframes & Freeze Frame ---
+    // --- Clips ---
+
     fun addRecordedClip(path: String) {
         viewModelScope.launch {
             val speed = _uiState.value.recordSpeed.multiplier
-            val clipCount = _uiState.value.clips.size + 1
-            val clip = MediaUtils.inspectVideoFile(path, "Clip $clipCount", isFromCamera = true, speed = speed)
-            if (clip != null) {
-                pushHistory()
-                _uiState.update { state ->
-                    val updated = state.clips + clip
-                    state.copy(
-                        clips = updated,
-                        selectedClipIndex = updated.lastIndex,
-                        statusToast = "Saved ${clip.displayName} (${MediaUtils.formatCompactDuration(clip.effectiveDurationMs)})"
-                    )
-                }
-            } else {
-                showToast("Could not read recorded clip.")
-            }
+            val name = getApplication<Application>().getString(R.string.clip_name, _uiState.value.clips.size + 1)
+            val clip = MediaUtils.inspectVideoFile(path, name, isFromCamera = true, speed = speed)
+            if (clip == null) say(R.string.message_clip_unreadable) else addClip(clip)
         }
     }
 
-    fun importVideoUri(uri: Uri, replaceIndex: Int? = null, onComplete: ((Boolean) -> Unit)? = null) {
+    private fun addClip(clip: MediaClip) = edit { it.copy(clips = it.clips + clip, selectedClipIndex = it.clips.size) }
+
+    /** Adds a video at the end, or in place of the clip with [replaceId]. */
+    fun importVideoUri(uri: Uri, replaceId: String? = null, onComplete: ((Boolean) -> Unit)? = null) {
         viewModelScope.launch {
             _uiState.update { it.copy(isImporting = true) }
-            val clip = MediaUtils.copyPickedVideoToCache(getApplication(), uri)
+            val clip = MediaUtils.copyPickedVideo(getApplication(), uri)
             _uiState.update { it.copy(isImporting = false) }
-            if (clip != null) {
-                pushHistory()
-                _uiState.update { state ->
-                    val list = state.clips.toMutableList()
-                    val newIndex = if (replaceIndex != null && replaceIndex in list.indices) {
-                        list[replaceIndex] = clip
-                        replaceIndex
-                    } else {
-                        list.add(clip)
-                        list.lastIndex
-                    }
-                    state.copy(
-                        clips = list,
-                        selectedClipIndex = newIndex,
-                        statusToast = if (replaceIndex != null) "Replaced clip" else "Imported ${clip.displayName}"
-                    )
-                }
-                onComplete?.invoke(true)
-            } else {
-                showToast("Unable to import selected video.")
-                onComplete?.invoke(false)
+            when {
+                clip == null -> say(R.string.message_video_import_failed)
+                replaceId != null -> edit { p -> p.copy(clips = p.clips.map { if (it.id == replaceId) clip else it }) }
+                else -> addClip(clip)
             }
+            onComplete?.invoke(clip != null)
         }
     }
 
     fun deleteLastRecordedClip() {
-        if (_uiState.value.clips.isEmpty()) return
-        pushHistory()
-        _uiState.update { state ->
-            val updated = state.clips.dropLast(1)
-            state.copy(
-                clips = updated,
-                selectedClipIndex = updated.lastIndex.coerceAtLeast(0),
-                statusToast = "Removed last segment"
-            )
-        }
+        _uiState.value.clips.lastOrNull()?.let { delete(ItemRef(ItemKind.CLIP, it.id)) }
     }
 
-    fun removeClipAt(index: Int) {
-        if (index !in _uiState.value.clips.indices) return
-        pushHistory()
-        _uiState.update { state ->
-            val updated = state.clips.toMutableList().apply { removeAt(index) }
-            state.copy(
-                clips = updated,
-                selectedClipIndex = state.selectedClipIndex.coerceAtMost((updated.size - 1).coerceAtLeast(0)),
-                statusToast = "Clip removed"
-            )
-        }
-    }
-
-    fun selectClip(index: Int) {
-        _uiState.update { state ->
-            if (index in state.clips.indices) state.copy(selectedClipIndex = index) else state
-        }
-    }
-
-    fun splitAtPlayhead(playheadMs: Long) {
-        val current = _uiState.value.clips
-        val splitResult = timelineMath.splitClipAt(current, playheadMs)
-        if (splitResult == null) {
-            showToast("Move playhead at least 0.3s away from clip edges to split.")
-            return
-        }
-        pushHistory()
-        _uiState.update { it.copy(clips = splitResult, statusToast = "Split at ${MediaUtils.formatTimeMs(playheadMs)}") }
-    }
-
-    fun insertFreezeFrameAt(playheadMs: Long) {
-        val clips = _uiState.value.clips
-        val loc = timelineMath.locatePlayhead(clips, playheadMs) ?: return
-        val target = clips.getOrNull(loc.clipIndex) ?: return
+    fun insertFreezeFrame() {
+        val project = _uiState.value.project
+        val at = playheadMs
+        val ref = clipAt(project, at) ?: return
+        val start = TimelineEditor.span(project, ref)?.startMs ?: return
+        val clip = project.clips.first { it.id == ref.id }
+        val sourceMs = clip.safeTrimStartMs + ClipTimeMap.of(clip).toSourceMs((at - start).toDouble()).roundToLong()
         viewModelScope.launch {
-            val freeze = FreezeFrameHelper.createFreezeFrameClip(getApplication(), target, loc.localPositionMs, 2000L)
-            if (freeze == null) {
-                showToast("Could not capture freeze frame.")
+            val still = FreezeFrameHelper.createFreezeFrameClip(getApplication(), clip, sourceMs, 2000L)
+            if (still == null) {
+                say(R.string.message_freeze_failed)
                 return@launch
             }
-            pushHistory()
-            _uiState.update { state ->
-                val list = state.clips.toMutableList()
-                val insertAt = (loc.clipIndex + 1).coerceAtMost(list.size)
-                list.add(insertAt, freeze)
-                state.copy(clips = list, selectedClipIndex = insertAt, statusToast = "Inserted 2s Freeze Frame")
+            edit { p ->
+                // The still goes exactly where the picture stopped, so the clip is cut there.
+                val cut = TimelineEditor.split(p, ref, at)
+                val index = cut.clips.indexOfFirst { it.id == ref.id }
+                val isAtStart = cut === p && at - start < TimelineEditor.MIN_ITEM_MS
+                cut.copy(clips = cut.clips.toMutableList().apply { add(if (isAtStart) index else index + 1, still) })
             }
+            select(ItemRef(ItemKind.CLIP, still.id))
         }
     }
 
-    fun duplicateClip(index: Int) {
-        val current = _uiState.value.clips
-        if (index !in current.indices) return
-        pushHistory()
-        val updated = timelineMath.duplicateClip(current, index)
-        _uiState.update {
-            it.copy(clips = updated, selectedClipIndex = (index + 1).coerceAtMost(updated.lastIndex), statusToast = "Clip duplicated")
-        }
+    private fun editClip(id: String, change: (MediaClip) -> MediaClip): Boolean =
+        edit { p -> p.copy(clips = p.clips.map { if (it.id == id) change(it) else it }) }
+
+    fun setClipSpeed(id: String, speed: Float) {
+        editClip(id) { it.copy(speed = speed.coerceIn(0.25f, 4.0f), speedCurve = SpeedCurvePreset.NONE, curveFrom = 0f, curveTo = 1f) }
     }
 
-    fun moveClip(fromIndex: Int, toIndex: Int) {
-        val current = _uiState.value.clips
-        val updated = timelineMath.moveClip(current, fromIndex, toIndex)
-        if (updated == current) return
-        pushHistory()
-        _uiState.update { it.copy(clips = updated, selectedClipIndex = toIndex.coerceIn(updated.indices)) }
+    fun setClipSpeedCurve(id: String, curve: SpeedCurvePreset) {
+        editClip(id) { it.copy(speedCurve = curve, curveFrom = 0f, curveTo = 1f) }
     }
 
-    fun setClipSpeed(index: Int, speed: Float) {
-        if (index !in _uiState.value.clips.indices) return
-        pushHistory()
-        _uiState.update { state ->
-            val updated = state.clips.toMutableList()
-            updated[index] = updated[index].copy(speed = speed.coerceIn(0.25f, 4.0f), speedCurve = SpeedCurvePreset.NONE)
-            state.copy(clips = updated)
-        }
+    fun toggleClipMuted(id: String) {
+        editClip(id) { it.copy(isMuted = !it.isMuted) }
     }
 
-    fun setClipSpeedCurve(index: Int, curve: SpeedCurvePreset) {
-        if (index !in _uiState.value.clips.indices) return
-        pushHistory()
-        _uiState.update { state ->
-            val updated = state.clips.toMutableList()
-            updated[index] = updated[index].copy(speedCurve = curve)
-            state.copy(clips = updated, statusToast = "Speed curve: ${curve.label}")
-        }
-    }
-
-    fun toggleClipMuted(index: Int) {
-        if (index !in _uiState.value.clips.indices) return
-        pushHistory()
-        _uiState.update { state ->
-            val updated = state.clips.toMutableList()
-            updated[index] = updated[index].copy(isMuted = !updated[index].isMuted)
-            state.copy(clips = updated)
-        }
-    }
-
-    fun setClipTransition(index: Int, transition: TransitionPreset) {
-        if (index !in _uiState.value.clips.indices) return
-        pushHistory()
-        _uiState.update { state ->
-            val updated = state.clips.toMutableList()
-            updated[index] = updated[index].copy(transitionAfter = transition)
-            state.copy(clips = updated, statusToast = "Transition: ${transition.label}")
-        }
-    }
-
-    fun updateClipTrim(index: Int, startMs: Long, endMs: Long) {
-        if (index !in _uiState.value.clips.indices) return
-        _uiState.update { state ->
-            val updated = state.clips.toMutableList()
-            updated[index] = timelineMath.trimClip(updated[index], startMs, endMs)
-            state.copy(clips = updated)
-        }
-    }
-
-    fun addOrUpdateKeyframe(
-        clipIndex: Int,
-        localTimeOffsetMs: Long,
-        scale: Float,
-        offsetX: Float,
-        offsetY: Float,
-        rotationDeg: Float,
-        opacity: Float
-    ) {
-        if (clipIndex !in _uiState.value.clips.indices) return
-        pushHistory()
-        _uiState.update { state ->
-            val list = state.clips.toMutableList()
-            val clip = list[clipIndex]
-            val existingIdx = clip.keyframes.indexOfFirst { kotlin.math.abs(it.timeOffsetMs - localTimeOffsetMs) < 120L }
+    fun addOrUpdateKeyframe(clipId: String, atMs: Long, scale: Float, offsetX: Float, offsetY: Float, rotationDeg: Float, opacity: Float) {
+        editClip(clipId) { clip ->
+            val near = clip.keyframes.find { abs(it.timeOffsetMs - atMs) < 120L }
             val pin = KeyframeItem(
-                id = if (existingIdx >= 0) clip.keyframes[existingIdx].id else UUID.randomUUID().toString(),
-                timeOffsetMs = localTimeOffsetMs.coerceIn(0L, clip.effectiveDurationMs),
+                id = near?.id ?: UUID.randomUUID().toString(),
+                timeOffsetMs = near?.timeOffsetMs ?: atMs.coerceIn(0L, clip.effectiveDurationMs),
                 scale = scale.coerceIn(0.5f, 2.5f),
                 offsetX = offsetX.coerceIn(-0.5f, 0.5f),
                 offsetY = offsetY.coerceIn(-0.5f, 0.5f),
                 rotationDeg = rotationDeg.coerceIn(-180f, 180f),
                 opacity = opacity.coerceIn(0f, 1f)
             )
-            val kfs = clip.keyframes.toMutableList()
-            if (existingIdx >= 0) kfs[existingIdx] = pin else kfs.add(pin)
-            list[clipIndex] = clip.copy(keyframes = kfs.sortedBy { it.timeOffsetMs })
-            state.copy(clips = list, statusToast = if (existingIdx >= 0) "Updated keyframe" else "Added keyframe pin")
+            clip.copy(keyframes = (clip.keyframes.filterNot { it.id == pin.id } + pin).sortedBy { it.timeOffsetMs })
         }
     }
 
-    fun removeKeyframe(clipIndex: Int, keyframeId: String) {
-        if (clipIndex !in _uiState.value.clips.indices) return
-        pushHistory()
-        _uiState.update { state ->
-            val list = state.clips.toMutableList()
-            val clip = list[clipIndex]
-            list[clipIndex] = clip.copy(keyframes = clip.keyframes.filterNot { it.id == keyframeId })
-            state.copy(clips = list, statusToast = "Removed keyframe")
-        }
+    fun removeKeyframe(clipId: String, keyframeId: String) {
+        editClip(clipId) { clip -> clip.copy(keyframes = clip.keyframes.filterNot { it.id == keyframeId }) }
     }
 
-    // --- Canvas, Filters & Grading ---
+    // --- Shape and colour ---
+
+    private fun editCanvas(change: (CanvasConfig) -> CanvasConfig) = edit { p ->
+        change(p.canvasConfig).let { p.copy(canvasConfig = it, aspectRatio = it.aspectRatio) }
+    }
+
     fun setAspectRatio(preset: AspectRatioPreset) {
-        if (_uiState.value.canvasConfig.aspectRatio == preset) return
-        pushHistory()
-        _uiState.update { it.copy(canvasConfig = it.canvasConfig.copy(aspectRatio = preset)) }
+        editCanvas { it.copy(aspectRatio = preset) }
     }
 
     fun setCanvasScaleMode(mode: CanvasScaleMode) {
-        if (_uiState.value.canvasConfig.scaleMode == mode) return
-        pushHistory()
-        _uiState.update { it.copy(canvasConfig = it.canvasConfig.copy(scaleMode = mode)) }
+        editCanvas { it.copy(scaleMode = mode) }
     }
 
-    fun setCanvasBlurIntensity(intensity: Float) {
-        _uiState.update { it.copy(canvasConfig = it.canvasConfig.copy(blurIntensity = intensity.coerceIn(0.1f, 1f))) }
+    fun setCanvasBlurIntensity(intensity: Float) = gesture("blur") {
+        it.copy(canvasConfig = it.canvasConfig.copy(blurIntensity = intensity.coerceIn(0.1f, 1f)))
     }
 
     fun setCanvasBackground(topHex: String, bottomHex: String? = null) {
-        pushHistory()
-        _uiState.update {
+        editCanvas {
             it.copy(
-                canvasConfig = it.canvasConfig.copy(
-                    backgroundColorHex = topHex,
-                    gradientEndHex = bottomHex,
-                    scaleMode = if (it.canvasConfig.scaleMode == CanvasScaleMode.FILL) CanvasScaleMode.FIT else it.canvasConfig.scaleMode
-                )
+                backgroundColorHex = topHex,
+                gradientEndHex = bottomHex,
+                scaleMode = if (it.scaleMode == CanvasScaleMode.FILL) CanvasScaleMode.FIT else it.scaleMode
             )
         }
     }
 
     fun selectFilter(filterId: String) {
-        if (_uiState.value.selectedFilterId == filterId) return
-        pushHistory()
         val preset = _uiState.value.filters.find { it.id == filterId }
-        _uiState.update {
-            it.copy(selectedFilterId = filterId, filterIntensity = preset?.defaultIntensity ?: 1.0f)
-        }
+        if (filterId == _uiState.value.selectedFilterId) return
+        edit { it.copy(selectedFilterId = filterId, filterIntensity = preset?.defaultIntensity ?: 1.0f) }
     }
 
-    fun setFilterIntensity(intensity: Float) = _uiState.update { it.copy(filterIntensity = intensity.coerceIn(0f, 1f)) }
+    fun setFilterIntensity(intensity: Float) = gesture("filter") { it.copy(filterIntensity = intensity.coerceIn(0f, 1f)) }
 
-    fun updateAdjustments(transform: (ColorAdjustments) -> ColorAdjustments) {
-        _uiState.update { it.copy(adjustments = transform(it.adjustments)) }
-    }
+    fun updateAdjustments(transform: (ColorAdjustments) -> ColorAdjustments) =
+        gesture("adjust") { it.copy(adjustments = transform(it.adjustments)) }
 
     fun resetAdjustments() {
-        if (_uiState.value.adjustments.isDefault) return
-        pushHistory()
-        _uiState.update { it.copy(adjustments = ColorAdjustments(), statusToast = "Adjustments reset") }
+        edit { it.copy(adjustments = ColorAdjustments()) }
     }
 
-    // --- Effects ---
-    fun applyEffectAtPlayhead(preset: EffectPreset, playheadMs: Long) {
-        pushHistory()
-        _uiState.update { state ->
-            val maxDur = state.totalDurationMs.coerceAtLeast(3000L)
-            val start = playheadMs.coerceIn(0L, (maxDur - 500L).coerceAtLeast(0L))
-            val end = (start + 2200L).coerceAtMost(maxDur)
-            val segment = EffectSegment(preset = preset, startMs = start, endMs = end)
-            state.copy(appliedEffects = state.appliedEffects + segment, statusToast = "FX: ${preset.name}")
-        }
+    // --- Effects, titles, captions, stickers and overlays ---
+
+    fun applyEffect(preset: EffectPreset) {
+        val (start, end) = roomAtPlayhead(2200L)
+        val item = EffectSegment(preset = preset, startMs = start, endMs = end)
+        edit { it.copy(appliedEffects = it.appliedEffects + item) }
     }
 
-    fun undoLastEffect() {
-        if (_uiState.value.appliedEffects.isEmpty()) return
-        pushHistory()
-        _uiState.update { it.copy(appliedEffects = it.appliedEffects.dropLast(1)) }
+    fun removeLastEffect() {
+        edit { it.copy(appliedEffects = it.appliedEffects.dropLast(1)) }
     }
 
     fun clearEffects() {
-        if (_uiState.value.appliedEffects.isEmpty()) return
-        pushHistory()
-        _uiState.update { it.copy(appliedEffects = emptyList()) }
+        edit { it.copy(appliedEffects = emptyList()) }
     }
 
-    // --- Text Overlays & Captions ---
-    fun addTextOverlay(text: String, style: TextStylePreset, colorHex: String, playheadMs: Long) {
-        val clean = text.trim()
-        if (clean.isEmpty()) {
-            showToast("Enter text before adding.")
-            return
-        }
-        pushHistory()
-        val maxDur = _uiState.value.totalDurationMs.coerceAtLeast(3000L)
-        val start = playheadMs.coerceIn(0L, (maxDur - 500L).coerceAtLeast(0L))
-        val end = (start + 4000L).coerceAtMost(maxDur)
-        val item = TextOverlayItem(text = clean, style = style, colorHex = colorHex, startMs = start, endMs = end)
-        _uiState.update { state ->
-            state.copy(textOverlays = state.textOverlays + item, selectedTextId = item.id, statusToast = "Added title")
-        }
-    }
-
-    fun selectTextOverlay(id: String?) = _uiState.update { it.copy(selectedTextId = id) }
-
-    fun updateTextOverlay(id: String, transform: (TextOverlayItem) -> TextOverlayItem) {
-        _uiState.update { state ->
-            state.copy(textOverlays = state.textOverlays.map { if (it.id == id) transform(it) else it })
-        }
-    }
-
-    fun removeTextOverlay(id: String) {
-        pushHistory()
-        _uiState.update { state ->
-            state.copy(
-                textOverlays = state.textOverlays.filterNot { it.id == id },
-                selectedTextId = if (state.selectedTextId == id) null else state.selectedTextId
-            )
-        }
-    }
-
-    fun addCaption(text: String, playheadMs: Long, durationMs: Long = 2800L) {
+    fun addTextOverlay(text: String, style: TextStylePreset, colorHex: String) {
         val clean = text.trim()
         if (clean.isEmpty()) return
-        pushHistory()
-        val maxDur = _uiState.value.totalDurationMs.coerceAtLeast(3000L)
-        val start = playheadMs.coerceIn(0L, (maxDur - 400L).coerceAtLeast(0L))
-        val end = (start + durationMs).coerceAtMost(maxDur)
+        val (start, end) = roomAtPlayhead(4000L)
+        val item = TextOverlayItem(text = clean, style = style, colorHex = colorHex, startMs = start, endMs = end)
+        edit { it.copy(textOverlays = it.textOverlays + item) }
+        select(ItemRef(ItemKind.TEXT, item.id))
+    }
+
+    fun addCaption(text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        val (start, end) = roomAtPlayhead(2800L)
         val item = CaptionItem(text = clean, startMs = start, endMs = end)
-        _uiState.update { it.copy(captions = (it.captions + item).sortedBy { c -> c.startMs }, statusToast = "Added caption") }
+        edit { p -> p.copy(captions = (p.captions + item).sortedBy { it.startMs }) }
     }
 
-    fun updateCaption(id: String, text: String) {
-        _uiState.update { state ->
-            state.copy(captions = state.captions.map { if (it.id == id) it.copy(text = text) else it })
-        }
-    }
-
-    fun removeCaption(id: String) {
-        pushHistory()
-        _uiState.update { state -> state.copy(captions = state.captions.filterNot { it.id == id }) }
-    }
-
-    // --- Stickers & PIP ---
-    fun addSticker(glyph: String, label: String, playheadMs: Long) {
-        pushHistory()
-        val maxDur = _uiState.value.totalDurationMs.coerceAtLeast(3000L)
-        val start = playheadMs.coerceIn(0L, (maxDur - 500L).coerceAtLeast(0L))
-        val end = (start + 3500L).coerceAtMost(maxDur)
+    fun addSticker(glyph: String, label: String) {
+        val (start, end) = roomAtPlayhead(3500L)
         val item = StickerOverlayItem(glyph = glyph, label = label, startMs = start, endMs = end)
-        _uiState.update {
-            it.copy(stickers = it.stickers + item, selectedStickerId = item.id, statusToast = "Added $label")
-        }
+        edit { it.copy(stickers = it.stickers + item) }
+        select(ItemRef(ItemKind.STICKER, item.id))
     }
 
-    fun selectSticker(id: String?) = _uiState.update { it.copy(selectedStickerId = id) }
-
-    fun updateSticker(id: String, transform: (StickerOverlayItem) -> StickerOverlayItem) {
-        _uiState.update { state ->
-            state.copy(stickers = state.stickers.map { if (it.id == id) transform(it) else it })
-        }
-    }
-
-    fun removeSticker(id: String) {
-        pushHistory()
-        _uiState.update { state ->
-            state.copy(
-                stickers = state.stickers.filterNot { it.id == id },
-                selectedStickerId = if (state.selectedStickerId == id) null else state.selectedStickerId
-            )
-        }
-    }
-
-    fun importPipMedia(uri: Uri, playheadMs: Long) {
+    fun importPipMedia(uri: Uri) {
         viewModelScope.launch {
-            val ctx = getApplication<Application>()
-            val mime = ctx.contentResolver.getType(uri).orEmpty()
-            val isVideo = mime.startsWith("video/")
-            val copied = if (isVideo) {
-                MediaUtils.copyPickedVideoToCache(ctx, uri)?.let { it.path to it.displayName }
-            } else {
-                copyPickedImageToCache(uri)?.let { it to "PIP Image" }
-            }
-            if (copied == null) {
-                showToast("Could not import overlay media.")
-                return@launch
-            }
-            pushHistory()
-            val maxDur = _uiState.value.totalDurationMs.coerceAtLeast(3000L)
-            val start = playheadMs.coerceIn(0L, (maxDur - 500L).coerceAtLeast(0L))
-            val end = (start + 4500L).coerceAtMost(maxDur)
-            val pip = PipOverlayItem(
-                path = copied.first,
-                displayName = copied.second,
-                isVideo = isVideo,
-                startMs = start,
-                endMs = end
-            )
-            _uiState.update {
-                it.copy(pipOverlays = it.pipOverlays + pip, selectedPipId = pip.id, statusToast = "Added PIP overlay")
-            }
-        }
-    }
-
-    private fun copyPickedImageToCache(uri: Uri): String? {
-        return runCatching {
-            val ctx = getApplication<Application>()
-            val dir = File(ctx.cacheDir, "pip").apply { mkdirs() }
-            val out = File(dir, "pip_${UUID.randomUUID()}.jpg")
-            ctx.contentResolver.openInputStream(uri)?.use { input ->
-                out.outputStream().use { output -> input.copyTo(output) }
-            } ?: return null
-            if (out.length() > 0L) out.absolutePath else null
-        }.getOrNull()
-    }
-
-    fun selectPip(id: String?) = _uiState.update { it.copy(selectedPipId = id) }
-
-    fun updatePip(id: String, transform: (PipOverlayItem) -> PipOverlayItem) {
-        _uiState.update { state ->
-            state.copy(pipOverlays = state.pipOverlays.map { if (it.id == id) transform(it) else it })
-        }
-    }
-
-    fun removePip(id: String) {
-        pushHistory()
-        _uiState.update { state ->
-            state.copy(
-                pipOverlays = state.pipOverlays.filterNot { it.id == id },
-                selectedPipId = if (state.selectedPipId == id) null else state.selectedPipId
-            )
-        }
-    }
-
-    // --- Music, Waveform, Beat Markers & Voiceover ---
-    fun importAudioUri(uri: Uri) {
-        viewModelScope.launch {
-            val track = MediaUtils.copyPickedAudioToCache(getApplication(), uri)
-            if (track != null) {
-                val peaks = AudioWaveformExtractor.extractPeaks(track.path, bucketCount = 72)
-                _uiState.update { state ->
-                    state.copy(
-                        musicLibrary = state.musicLibrary + track,
-                        selectedMusic = track,
-                        bgmPeaks = peaks,
-                        statusToast = "Added ${track.title}"
+            val app = getApplication<Application>()
+            val isVideo = app.contentResolver.getType(uri).orEmpty().startsWith("video/")
+            val (start, end) = roomAtPlayhead(4500L)
+            val item = if (isVideo) {
+                MediaUtils.copyPickedVideo(app, uri)?.let {
+                    PipOverlayItem(
+                        path = it.path, displayName = it.displayName, isVideo = true, startMs = start,
+                        endMs = minOf(start + it.durationMs, maxOf(end, _uiState.value.totalDurationMs)),
+                        sourceDurationMs = it.durationMs, width = it.displayWidth, height = it.displayHeight
                     )
                 }
             } else {
-                showToast("Could not import audio file.")
+                MediaUtils.copyPickedImage(app, uri)?.let {
+                    PipOverlayItem(path = it.absolutePath, displayName = app.getString(R.string.picture_name), startMs = start, endMs = end)
+                }
             }
+            if (item == null) {
+                say(R.string.message_overlay_import_failed)
+                return@launch
+            }
+            edit { it.copy(pipOverlays = it.pipOverlays + item) }
+            select(ItemRef(ItemKind.VIDEO_OVERLAY, item.id))
         }
     }
 
-    fun selectMusicTrack(track: MusicTrack, startMs: Long = track.startMs, endMs: Long = track.endMs) {
-        pushHistory()
-        val safeStart = startMs.coerceIn(0L, (track.durationMs - 500L).coerceAtLeast(0L))
-        val safeEnd = endMs.coerceIn(safeStart + 500L, track.durationMs)
-        _uiState.update {
-            it.copy(selectedMusic = track.copy(startMs = safeStart, endMs = safeEnd), statusToast = "Music set: ${track.title}")
+    fun updatePip(id: String, transform: (PipOverlayItem) -> PipOverlayItem) = gesture("overlay:$id") { p ->
+        p.copy(pipOverlays = p.pipOverlays.map { if (it.id == id) transform(it) else it })
+    }
+
+    /** Moves an item on the picture by a share of its width and height. */
+    fun moveOnPicture(item: ItemRef, dx: Float, dy: Float) = gesture("move:${item.id}") { p ->
+        fun x(value: Float) = (value + dx).coerceIn(0.02f, 0.98f)
+        fun y(value: Float) = (value + dy).coerceIn(0.02f, 0.98f)
+        when (item.kind) {
+            ItemKind.TEXT -> p.copy(textOverlays = p.textOverlays.map {
+                if (it.id == item.id) it.copy(positionX = x(it.positionX), positionY = y(it.positionY)) else it
+            })
+            ItemKind.STICKER -> p.copy(stickers = p.stickers.map {
+                if (it.id == item.id) it.copy(positionX = x(it.positionX), positionY = y(it.positionY)) else it
+            })
+            ItemKind.VIDEO_OVERLAY -> p.copy(pipOverlays = p.pipOverlays.map {
+                if (it.id == item.id) it.copy(positionX = x(it.positionX), positionY = y(it.positionY)) else it
+            })
+            else -> p
         }
+    }
+
+    // --- Sound ---
+
+    /** Adds the picked file to the library and to the project. */
+    fun importAudioUri(uri: Uri) {
         viewModelScope.launch {
-            val peaks = AudioWaveformExtractor.extractPeaks(track.path, bucketCount = 72)
-            if (peaks.isNotEmpty()) {
-                _uiState.update { it.copy(bgmPeaks = peaks) }
+            val track = MediaUtils.copyPickedAudio(getApplication(), uri)
+            if (track == null) {
+                say(R.string.message_sound_import_failed)
+                return@launch
             }
+            _uiState.update { it.copy(musicLibrary = it.musicLibrary + track) }
+            addMusic(track)
         }
     }
 
-    fun removeMusic() {
-        if (_uiState.value.selectedMusic == null) return
-        pushHistory()
-        _uiState.update { it.copy(selectedMusic = null, bgmPeaks = emptyList()) }
+    /** Adds a song at the playhead, no longer than the rest of the video. */
+    fun addMusic(track: MusicTrack, fromMs: Long = track.startMs, toMs: Long = track.endMs) {
+        val total = _uiState.value.totalDurationMs
+        val start = playheadMs.takeIf { it < total - TimelineEditor.MIN_ITEM_MS } ?: 0L
+        val room = if (total > 0) total - start else Long.MAX_VALUE
+        val from = fromMs.coerceIn(0L, (track.durationMs - 500L).coerceAtLeast(0L))
+        val to = toMs.coerceIn(minOf(from + 500L, track.durationMs), track.durationMs)
+        val item = SoundItem(
+            kind = SoundKind.MUSIC, path = track.path, title = track.title, sourceDurationMs = track.durationMs,
+            startMs = start, trimStartMs = from, trimEndMs = minOf(to, from + minOf(room, track.durationMs)), fadeOutMs = 1000L
+        )
+        edit { it.copy(sounds = it.sounds + item) }
+        select(ItemRef(ItemKind.SOUND, item.id))
+        say(R.string.message_sound_added, track.title)
     }
 
-    fun toggleBeatMarker(playheadMs: Long) {
-        pushHistory()
-        _uiState.update { state ->
-            val nearby = state.beatMarkersMs.firstOrNull { kotlin.math.abs(it - playheadMs) < 180L }
-            val updated = if (nearby != null) {
-                state.beatMarkersMs - nearby
-            } else {
-                (state.beatMarkersMs + playheadMs).sorted()
+    fun updateSound(id: String, change: (SoundItem) -> SoundItem) = gesture("sound:$id") { p ->
+        p.copy(sounds = p.sounds.map { if (it.id == id) change(it) else it })
+    }
+
+    fun setOriginalVolume(volume: Float) = gesture("clip volume") { it.copy(originalVolume = volume.coerceIn(0f, 1f)) }
+    fun setMusicVolume(volume: Float) = gesture("music volume") { it.copy(musicVolume = volume.coerceIn(0f, 1f)) }
+
+    /** Loudness of a sound file for drawing it on the timeline. */
+    suspend fun soundLevels(path: String): List<Float> = container.soundLevels(path)
+
+    fun toggleBeatMarker() {
+        val at = playheadMs
+        edit { p ->
+            val near = p.beatMarkersMs.firstOrNull { abs(it - at) < 180L }
+            p.copy(beatMarkersMs = if (near != null) p.beatMarkersMs - near else (p.beatMarkersMs + at).sorted())
+        }
+    }
+
+    fun findBeats() {
+        viewModelScope.launch {
+            val songs = _uiState.value.project.sounds.filter { it.kind == SoundKind.MUSIC }
+            if (songs.isEmpty()) {
+                say(R.string.message_beats_need_music)
+                return@launch
             }
-            state.copy(
-                beatMarkersMs = updated,
-                statusToast = if (nearby != null) "Removed beat marker" else "Beat pin at ${MediaUtils.formatTimeMs(playheadMs)}"
-            )
+            val end = _uiState.value.totalDurationMs
+            val beats = songs.flatMap { song ->
+                Waveform.findBeats(soundLevels(song.path))
+                    .filter { it in song.trimStartMs until song.trimEndMs }.map { it - song.trimStartMs + song.startMs }
+            }.filter { it <= end }.distinct().sorted()
+            if (beats.isEmpty()) {
+                say(R.string.message_beats_none)
+                return@launch
+            }
+            edit { it.copy(beatMarkersMs = beats) }
+            say(R.string.message_beats_found, beats.size)
         }
-    }
-
-    fun autoSuggestBeats() {
-        val peaks = _uiState.value.bgmPeaks
-        val dur = _uiState.value.totalDurationMs.coerceAtLeast(5000L)
-        if (peaks.isEmpty()) {
-            showToast("Add a music track first to detect beats.")
-            return
-        }
-        val detected = AudioWaveformExtractor.suggestBeatMarkers(peaks, dur)
-        if (detected.isEmpty()) {
-            showToast("No strong beat peaks found.")
-            return
-        }
-        pushHistory()
-        _uiState.update { it.copy(beatMarkersMs = detected, statusToast = "Pinned ${detected.size} beat markers") }
     }
 
     fun clearBeatMarkers() {
-        if (_uiState.value.beatMarkersMs.isEmpty()) return
-        pushHistory()
-        _uiState.update { it.copy(beatMarkersMs = emptyList()) }
+        edit { it.copy(beatMarkersMs = emptyList()) }
     }
 
-    fun startVoiceoverRecording(playheadMs: Long) {
-        voiceoverRecorder.start(playheadMs).onSuccess {
-            _uiState.update { it.copy(isRecordingVoiceover = true, statusToast = "Recording voiceover…") }
-        }.onFailure { err ->
-            showToast(err.localizedMessage ?: "Mic unavailable.")
-        }
+    fun startVoiceoverRecording() {
+        player.pause()
+        voiceoverRecorder.start(playheadMs)
+            .onSuccess { _uiState.update { it.copy(isRecordingVoiceover = true) } }
+            .onFailure { say(R.string.message_microphone_unavailable) }
     }
 
     fun stopVoiceoverRecording() {
         if (!voiceoverRecorder.isRecording) return
-        val nextNum = _uiState.value.voiceovers.size + 1
         _uiState.update { it.copy(isRecordingVoiceover = false) }
+        val number = _uiState.value.project.sounds.count { it.kind == SoundKind.VOICE } + 1
         viewModelScope.launch {
-            voiceoverRecorder.stopAndBuildTrack(nextNum).onSuccess { vo ->
-                pushHistory()
-                _uiState.update {
-                    it.copy(voiceovers = it.voiceovers + vo, statusToast = "Saved ${vo.label}")
+            voiceoverRecorder.stop(getApplication<Application>().getString(R.string.voice_name, number))
+                .onSuccess { voice ->
+                    edit { it.copy(sounds = it.sounds + voice) }
+                    select(ItemRef(ItemKind.SOUND, voice.id))
                 }
-            }.onFailure { err ->
-                showToast(err.localizedMessage ?: "Voiceover save failed.")
-            }
+                .onFailure { say(R.string.message_voice_failed) }
         }
     }
 
-    fun removeVoiceover(id: String) {
-        pushHistory()
-        _uiState.update { state -> state.copy(voiceovers = state.voiceovers.filterNot { it.id == id }) }
+    // --- Projects ---
+
+    fun startNewProject(aspectRatio: AspectRatioPreset = AspectRatioPreset.PORTRAIT_9_16) {
+        saveNow()
+        open(ProjectDraft(title = getApplication<Application>().getString(R.string.untitled_project), snapshot = StudioUiState.newProject(aspectRatio)))
     }
 
-    fun setOriginalVolume(vol: Float) = _uiState.update { it.copy(originalVolume = vol.coerceIn(0f, 1f)) }
-    fun setMusicVolume(vol: Float) = _uiState.update { it.copy(musicVolume = vol.coerceIn(0f, 1f)) }
-    fun setMusicFadeIn(enabled: Boolean) = _uiState.update { it.copy(musicFadeIn = enabled) }
-    fun setMusicFadeOut(enabled: Boolean) = _uiState.update { it.copy(musicFadeOut = enabled) }
+    fun loadDraft(draft: ProjectDraft) {
+        saveNow()
+        lastSaved = Saved(draft.id, draft.title, draft.snapshot)
+        open(draft)
+    }
 
-    // --- Draft Management ---
-    fun startNewProject(aspectRatio: AspectRatioPreset = AspectRatioPreset.PORTRAIT_9_16) {
+    private fun open(draft: ProjectDraft) {
         exportJob?.cancel()
         voiceoverRecorder.cancel()
         history.clear()
+        dragBase = null
+        player.pause()
+        player.seekTo(0L)
         _uiState.update {
             it.copy(
-                activeDraftId = UUID.randomUUID().toString(),
-                projectTitle = "Untitled Edit",
-                clips = emptyList(),
-                selectedClipIndex = 0,
-                appliedEffects = emptyList(),
-                textOverlays = emptyList(),
-                selectedTextId = null,
-                captions = emptyList(),
-                stickers = emptyList(),
-                selectedStickerId = null,
-                pipOverlays = emptyList(),
-                selectedPipId = null,
-                voiceovers = emptyList(),
-                isRecordingVoiceover = false,
-                beatMarkersMs = emptyList(),
-                bgmPeaks = emptyList(),
-                adjustments = ColorAdjustments(),
-                canvasConfig = CanvasConfig(aspectRatio = aspectRatio),
-                selectedFilterId = "original",
-                filterIntensity = 1.0f,
-                selectedMusic = null,
-                canUndo = false,
-                canRedo = false,
-                exportState = ExportUiState.Idle
+                activeDraftId = draft.id, projectTitle = draft.title, project = draft.snapshot, selection = null,
+                isRecordingVoiceover = false, canUndo = false, canRedo = false, exportState = ExportUiState.Idle
             )
         }
     }
 
     fun renameProject(newTitle: String) {
-        _uiState.update { it.copy(projectTitle = newTitle.trim().ifBlank { "Untitled Edit" }) }
+        val title = newTitle.trim()
+        if (title.isNotEmpty()) _uiState.update { it.copy(projectTitle = title) }
     }
 
-    fun saveCurrentDraft(silent: Boolean = false) {
+    @OptIn(FlowPreview::class)
+    private suspend fun autosave() {
+        _uiState.map { Saved(it.activeDraftId, it.projectTitle, it.project) }.distinctUntilChanged()
+            .debounce(AUTOSAVE_MS).collect { save(it) }
+    }
+
+    /** Saves at once, such as when the app goes to the background. */
+    fun saveNow() {
         val state = _uiState.value
-        if (state.clips.isEmpty()) return
-        val draft = ProjectDraft(
-            id = state.activeDraftId,
-            title = state.projectTitle,
-            updatedAtMs = System.currentTimeMillis(),
-            snapshot = state.toSnapshot()
-        )
-        viewModelScope.launch {
-            draftRepo.saveDraft(draft).onSuccess {
-                refreshLibrary()
-                if (!silent) showToast("Draft saved: ${it.title}")
-            }.onFailure {
-                if (!silent) showToast("Could not save draft.")
-            }
-        }
+        val current = Saved(state.activeDraftId, state.projectTitle, state.project)
+        // Outlives this screen, so that closing the app cannot cut the saving short.
+        container.scope.launch { save(current) }
     }
 
-    fun loadDraft(draft: ProjectDraft) {
-        history.clear()
-        _uiState.update { it.copy(activeDraftId = draft.id, projectTitle = draft.title, exportState = ExportUiState.Idle) }
-        applySnapshot(draft.snapshot)
-        showToast("Opened ${draft.title}")
+    private suspend fun save(current: Saved) = saveLock.withLock {
+        if (current.project.clips.isEmpty() || current == lastSaved) return@withLock
+        draftRepo.saveDraft(ProjectDraft(id = current.id, title = current.title, snapshot = current.project))
+            .onSuccess {
+                lastSaved = current
+                refreshLibrary()
+            }
+            .onFailure { say(R.string.message_save_failed) }
+        Unit
     }
 
     fun duplicateDraft(draftId: String) {
-        viewModelScope.launch {
-            draftRepo.duplicateDraft(draftId).onSuccess {
-                refreshLibrary()
-                showToast("Draft duplicated")
-            }
-        }
+        viewModelScope.launch { draftRepo.duplicateDraft(draftId).onSuccess { refreshLibrary() } }
     }
 
     fun deleteDraft(draftId: String) {
         viewModelScope.launch {
-            draftRepo.deleteDraft(draftId).onSuccess {
+            // Otherwise the next automatic save would bring it back.
+            if (draftId == _uiState.value.activeDraftId) open(ProjectDraft(snapshot = StudioUiState.newProject()))
+            saveLock.withLock { draftRepo.deleteDraft(draftId) }.onSuccess {
                 refreshLibrary()
-                showToast("Draft deleted")
+                say(R.string.message_project_deleted)
             }
         }
     }
 
     fun deleteExport(path: String) {
-        viewModelScope.launch {
-            if (draftRepo.deleteExport(path)) {
-                refreshLibrary()
-                showToast("Export deleted")
-            }
-        }
+        viewModelScope.launch { if (draftRepo.deleteExport(path)) refreshLibrary() }
     }
 
-    // --- Export ---
+    // --- Saving the video ---
+
     fun updateExportProfile(transform: (ExportProfile) -> ExportProfile) {
         val updated = transform(_uiState.value.exportProfile)
         _uiState.update { it.copy(exportProfile = updated) }
@@ -908,57 +695,26 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun startExport() {
         val state = _uiState.value
-        if (state.clips.isEmpty()) {
-            _uiState.update { it.copy(exportState = ExportUiState.Error("No clips to export.")) }
-            return
-        }
-        exportJob?.cancel()
+        if (state.clips.isEmpty() || exportJob?.isActive == true) return
+        player.pause()
         exportJob = viewModelScope.launch {
-            val useBaked = state.exportProfile.bakeShaders
-            _uiState.update {
-                it.copy(
-                    exportState = ExportUiState.Exporting(
-                        0f,
-                        if (useBaked) "Initializing OpenGL shader encoder…" else "Starting fast MP4 remux…"
-                    )
-                )
-            }
-            val result = if (useBaked) {
-                bakedExportStrategy.exportWithSnapshot(
-                    snapshot = state.toSnapshot(),
-                    activeFilter = state.selectedFilter,
-                    profile = state.exportProfile,
-                    onProgress = { p, msg -> _uiState.update { it.copy(exportState = ExportUiState.Exporting(p, msg)) } }
-                )
-            } else {
-                fastRemuxStrategy.export(
-                    clips = state.clips,
-                    profile = state.exportProfile,
-                    onProgress = { p, msg -> _uiState.update { it.copy(exportState = ExportUiState.Exporting(p, msg)) } }
-                )
-            }
-            result.fold(
-                onSuccess = { res ->
-                    refreshLibrary()
-                    _uiState.update {
-                        it.copy(
-                            exportState = ExportUiState.Success(
-                                outputPath = res.outputPath,
-                                fileSizeBytes = res.fileSizeBytes,
-                                durationMs = res.durationMs,
-                                savedToGallery = res.savedToGallery,
-                                warnings = res.warnings,
-                                bakedShaders = useBaked
-                            )
+            _uiState.update { it.copy(exportState = ExportUiState.Exporting(0f, "")) }
+            container.projectExporter.export(state.project, state.filters, state.exportProfile) { progress ->
+                _uiState.update { it.copy(exportState = ExportUiState.Exporting(progress, "")) }
+            }.onSuccess { done ->
+                refreshLibrary()
+                _uiState.update {
+                    it.copy(
+                        exportState = ExportUiState.Success(
+                            outputPath = done.outputPath, fileSizeBytes = done.fileSizeBytes, durationMs = done.durationMs,
+                            savedToGallery = done.savedToGallery, warnings = done.warnings
                         )
-                    }
-                },
-                onFailure = { error ->
-                    _uiState.update {
-                        it.copy(exportState = ExportUiState.Error(error.localizedMessage ?: "Export failed."))
-                    }
+                    )
                 }
-            )
+            }.onFailure { error ->
+                val reason = error.localizedMessage ?: getApplication<Application>().getString(R.string.message_export_failed)
+                _uiState.update { it.copy(exportState = ExportUiState.Error(reason)) }
+            }
         }
     }
 
@@ -970,10 +726,13 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun resetExportState() = _uiState.update { it.copy(exportState = ExportUiState.Idle) }
 
-    fun resetProject() = startNewProject()
-
     override fun onCleared() {
-        super.onCleared()
+        saveNow()
+        player.close()
         voiceoverRecorder.cancel()
+    }
+
+    private companion object {
+        const val AUTOSAVE_MS = 1_500L
     }
 }

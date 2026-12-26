@@ -3,38 +3,41 @@ package com.trinity.sample.ui.theme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-private val TrinityDarkScheme = darkColorScheme(
-    primary = CoralRecord,
+private val TrinityColors = lightColorScheme(
+    primary = VideoBlue,
     onPrimary = Color.White,
-    primaryContainer = CoralRecordContainer,
-    onPrimaryContainer = Color(0xFFFFD9DF),
-    secondary = CyanAccent,
-    onSecondary = Color(0xFF031E1C),
-    secondaryContainer = CyanAccentContainer,
-    onSecondaryContainer = Color(0xFFA8F2EC),
-    tertiary = VioletFx,
-    onTertiary = Color(0xFF1A1038),
-    tertiaryContainer = VioletFxContainer,
-    onTertiaryContainer = Color(0xFFE5DBFF),
-    background = Obsidian,
+    primaryContainer = VideoBlueContainer,
+    onPrimaryContainer = TextPrimary,
+    secondary = TextPlum,
+    onSecondary = Color.White,
+    secondaryContainer = TextPlumContainer,
+    onSecondaryContainer = TextPrimary,
+    tertiary = SoundAmberText,
+    onTertiary = Color.White,
+    tertiaryContainer = SoundAmberContainer,
+    onTertiaryContainer = TextPrimary,
+    background = StudioBackground,
     onBackground = TextPrimary,
     surface = StudioDock,
     onSurface = TextPrimary,
     surfaceVariant = StudioSurfaceHigh,
     onSurfaceVariant = TextSecondary,
-    surfaceContainerLowest = Obsidian,
+    surfaceContainerLowest = StudioBackground,
     surfaceContainerLow = StudioDock,
     surfaceContainer = StudioSurfaceHigh,
-    surfaceContainerHigh = StudioSurfaceBright,
+    surfaceContainerHigh = StudioSurfaceHigh,
+    surfaceContainerHighest = StudioSurfaceBright,
     outline = StudioOutline,
     outlineVariant = StudioHairline,
-    error = ErrorRed,
-    onError = Color.White
+    error = DangerRed,
+    onError = Color.White,
+    errorContainer = DangerRedContainer,
+    onErrorContainer = TextPrimary
 )
 
 private val TrinityShapes = Shapes(
@@ -47,7 +50,7 @@ private val TrinityShapes = Shapes(
 @Composable
 fun TrinityTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = TrinityDarkScheme,
+        colorScheme = TrinityColors,
         typography = TrinityTypography,
         shapes = TrinityShapes,
         content = content

@@ -4,41 +4,26 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import com.trinity.sample.data.model.AspectRatioPreset
 import com.trinity.sample.data.model.CanvasConfig
 import com.trinity.sample.data.model.CanvasScaleMode
-import com.trinity.sample.data.model.ColorAdjustments
-import com.trinity.sample.data.model.EffectPreset
 import com.trinity.sample.data.model.EditorSnapshot
-import com.trinity.sample.data.model.FilterPreset
-import com.trinity.sample.data.model.GlEffectType
 import com.trinity.sample.data.model.MediaClip
-import com.trinity.sample.data.model.MusicTrack
 import com.trinity.sample.data.model.ProjectDraft
-import com.trinity.sample.data.model.SpeedCurvePreset
-import com.trinity.sample.ui.components.MultiTrackTimeline
-import com.trinity.sample.ui.screens.AdjustPanel
+import com.trinity.sample.domain.engine.ItemKind
+import com.trinity.sample.domain.engine.ItemRef
 import com.trinity.sample.ui.screens.CanvasPanel
-import com.trinity.sample.ui.screens.EditClipPanel
-import com.trinity.sample.ui.screens.EffectsPanel
-import com.trinity.sample.ui.screens.FiltersPanel
+import com.trinity.sample.ui.screens.EditorPanel
 import com.trinity.sample.ui.screens.ProjectsScreen
-import com.trinity.sample.ui.theme.Obsidian
-import com.trinity.sample.ui.theme.StudioSurfaceHigh
+import com.trinity.sample.ui.screens.SampleEditor
 import com.trinity.sample.ui.theme.TrinityTheme
 import com.trinity.sample.ui.viewmodel.StudioUiState
 import org.junit.Assert.assertTrue
@@ -59,6 +44,8 @@ import java.io.File
 @Config(sdk = [36], qualifiers = "w412dp-h915dp-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TrinityVisualSnapshotTest {
+
+    private val clip = ItemRef(ItemKind.CLIP, "c2")
 
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
@@ -106,65 +93,42 @@ class TrinityVisualSnapshotTest {
     }
 
     @Test
-    fun renderTimelineAndProToolPanels() {
-        val clip1 = MediaClip(id = "c1", path = "", displayName = "Intro", durationMs = 4200L, speedCurve = SpeedCurvePreset.HERO)
-        val clip2 = MediaClip(id = "c2", path = "", displayName = "Street", durationMs = 5800L)
-        val filters = listOf(
-            FilterPreset("original", "Original", "", null, null),
-            FilterPreset("baixue", "Snow", "baixue", null, "filter/baixue/snow/snow.png"),
-            FilterPreset("chengshi", "Urban", "chengshi", null, "filter/chengshi/lut_149/lut_149.png")
-        )
-        val effects = listOf(
-            EffectPreset(1, "Flash", "FlashWhite", "effect/flashWhite", "#23BDB1", Color(0xFF23BDB1), GlEffectType.FLASH_WHITE),
-            EffectPreset(2, "Glitch", "SkinNeedling", "effect/skinNeedling", "#FF3B5C", Color(0xFFFF3B5C), GlEffectType.GLITCH),
-            EffectPreset(3, "70s", "70s", "effect/70s", "#FFB84D", Color(0xFFFFB84D), GlEffectType.VINTAGE_70S)
-        )
-        val music = MusicTrack(title = "Trinity Beat", artist = "Sample", path = "", durationMs = 15000L)
-        val peaks = List(60) { i -> (0.25f + 0.7f * kotlin.math.abs(kotlin.math.sin(i * 0.45))).toFloat() }
+    fun renderEditor() {
+        composeRule.setContent { SampleEditor() }
+        saveRootPng("screen_editor")
+    }
 
+    @Test
+    fun renderEditorWithClipSelected() {
+        composeRule.setContent { SampleEditor(selection = clip) }
+        composeRule.onNodeWithTag("trim_start").assertExists()
+        composeRule.onNodeWithTag("trim_end").assertExists()
+        composeRule.onNodeWithTag("tool_split").assertIsDisplayed()
+        saveRootPng("screen_editor_clip")
+    }
+
+    @Test
+    fun renderEditorRightToLeft() {
         composeRule.setContent {
-            TrinityTheme {
-                Column(modifier = Modifier.background(Obsidian).padding(12.dp)) {
-                    MultiTrackTimeline(
-                        clips = listOf(clip1, clip2),
-                        selectedClipIndex = 0,
-                        effects = emptyList(),
-                        textOverlays = emptyList(),
-                        captions = emptyList(),
-                        stickers = emptyList(),
-                        pipOverlays = emptyList(),
-                        selectedMusic = music,
-                        bgmPeaks = peaks,
-                        voiceovers = emptyList(),
-                        beatMarkersMs = listOf(1800L, 4200L, 6800L),
-                        playheadMs = 2400L,
-                        totalDurationMs = 10000L,
-                        onSelectClip = {},
-                        onSeekMs = {},
-                        onBeatMarkerClick = {}
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Surface(color = StudioSurfaceHigh) {
-                        Column {
-                            EditClipPanel(
-                                clip = clip1, clipCount = 2, selectedClipIndex = 0,
-                                onSplit = {}, onFreezeFrame = {}, onDuplicate = {},
-                                onMoveLeft = {}, onMoveRight = {}, onToggleMute = {},
-                                onReplaceClip = {}, onDeleteClip = {},
-                                onSetSpeed = {}, onSetSpeedCurve = {}, onSetTransition = {}
-                            )
-                            CanvasPanel(
-                                config = CanvasConfig(AspectRatioPreset.PORTRAIT_9_16, CanvasScaleMode.BLUR_BG),
-                                onSetAspectRatio = {}, onSetScaleMode = {}, onSetBlurIntensity = {}, onSetBackground = { _, _ -> }
-                            )
-                            FiltersPanel(filters, "chengshi", 0.8f, {}, {})
-                            EffectsPanel(effects, 1, {}, {}, {})
-                            AdjustPanel(ColorAdjustments(contrast = 1.15f, saturation = 1.2f), {}, {})
-                        }
-                    }
-                }
-            }
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { SampleEditor(selection = clip) }
         }
-        saveRootPng("screen_editor_timeline_and_panels")
+        saveRootPng("screen_editor_rtl")
+    }
+
+    @Test
+    fun renderEditorWithLargeText() {
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.6f)) { SampleEditor() }
+        }
+        saveRootPng("screen_editor_large_text")
+    }
+
+    @Test
+    fun renderShapePanel() {
+        composeRule.setContent {
+            SampleEditor(panel = EditorPanel.SHAPE) { CanvasPanel(CanvasConfig(), {}, {}, {}, { _, _ -> }) }
+        }
+        composeRule.onNodeWithTag("panel_done").assertIsDisplayed()
+        saveRootPng("screen_editor_shape")
     }
 }

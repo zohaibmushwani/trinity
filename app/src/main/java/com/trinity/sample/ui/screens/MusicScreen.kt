@@ -23,14 +23,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
@@ -72,9 +70,9 @@ import com.trinity.sample.R
 import com.trinity.sample.data.model.MusicTrack
 import com.trinity.sample.data.repository.MediaUtils
 import com.trinity.sample.ui.viewmodel.StudioViewModel
-import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 
 private enum class MusicCategory(val titleRes: Int) {
     ALL(R.string.category_all),
@@ -317,7 +315,7 @@ fun MusicScreen(
                                 onClick = {
                                     val start = if (isPreviewing) trimStartMs else track.startMs
                                     val end = if (isPreviewing) trimEndMs else track.endMs
-                                    viewModel.selectMusicTrack(track, start, end)
+                                    viewModel.addMusic(track, start, end)
                                     onBack()
                                 },
                                 colors = ButtonDefaults.buttonColors(

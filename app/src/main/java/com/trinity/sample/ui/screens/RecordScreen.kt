@@ -66,10 +66,8 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -122,16 +120,17 @@ import com.trinity.sample.data.model.CountdownOption
 import com.trinity.sample.data.model.FlashOption
 import com.trinity.sample.data.model.RecordSpeed
 import com.trinity.sample.data.model.VideoResolutionPreset
+import com.trinity.sample.data.repository.MediaUtils
 import com.trinity.sample.ui.components.FilterPresetStrip
 import com.trinity.sample.ui.components.FilterTintOverlay
 import com.trinity.sample.ui.components.RuleOfThirdsGrid
 import com.trinity.sample.ui.components.SegmentedRecordProgressBar
 import com.trinity.sample.ui.components.TimecodeBadge
 import com.trinity.sample.ui.viewmodel.StudioViewModel
-import kotlinx.coroutines.delay
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -200,7 +199,7 @@ fun RecordScreen(
     fun startCaptureInternal() {
         val capture = videoCapture ?: return
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        val dir = File(context.cacheDir, "clips").apply { mkdirs() }
+        val dir = MediaUtils.mediaDir(context)
         val file = File(dir, "trinity_rec_${System.currentTimeMillis()}.mp4")
         val outputOptions = FileOutputOptions.Builder(file).build()
         var pending = capture.output.prepareRecording(context, outputOptions)
@@ -216,7 +215,7 @@ fun RecordScreen(
                 if (!event.hasError() && file.exists() && file.length() > 0L) {
                     viewModel.addRecordedClip(file.absolutePath)
                 } else {
-                    viewModel.showToast("Recording could not be saved.")
+                    viewModel.showToast(context.getString(R.string.message_recording_failed))
                 }
             }
         }
@@ -525,8 +524,8 @@ fun RecordScreen(
                 "flash_button",
                 active = state.flashOption != FlashOption.OFF
             )
-            RailToolButton(Icons.Rounded.Timer, state.countdownOption.label, "Self-timer countdown", { viewModel.cycleCountdown() }, "timer_button", active = state.countdownOption != CountdownOption.OFF)
-            RailToolButton(Icons.Rounded.GridOn, "Grid", "Toggle framing grid", { viewModel.toggleGridGuide() }, "grid_button", active = state.showGridGuide)
+            RailToolButton(Icons.Rounded.Timer, state.countdownOption.label, stringResource(R.string.cd_timer), { viewModel.cycleCountdown() }, "timer_button", active = state.countdownOption != CountdownOption.OFF)
+            RailToolButton(Icons.Rounded.GridOn, stringResource(R.string.label_grid), stringResource(R.string.cd_grid), { viewModel.toggleGridGuide() }, "grid_button", active = state.showGridGuide)
             RailToolButton(Icons.Rounded.AutoAwesome, stringResource(R.string.label_filters), stringResource(R.string.cd_filters), { showFiltersSheet = true }, "filters_button", active = state.selectedFilterId != "original")
             RailToolButton(Icons.Rounded.FaceRetouchingNatural, stringResource(R.string.label_smooth), stringResource(R.string.cd_beauty), { showBeautySheet = true }, "beauty_button", active = state.beautyLevel > 0.05f)
             RailToolButton(if (state.isMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic, stringResource(if (state.isMuted) R.string.label_muted else R.string.label_mic), stringResource(R.string.cd_mute_audio), { viewModel.toggleMute() }, "mute_button", active = state.isMuted)

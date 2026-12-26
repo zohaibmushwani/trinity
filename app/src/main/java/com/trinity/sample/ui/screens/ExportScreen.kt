@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,10 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Videocam
@@ -57,7 +56,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -65,18 +63,16 @@ import com.trinity.sample.R
 import com.trinity.sample.data.model.ExportUiState
 import com.trinity.sample.data.model.VideoResolutionPreset
 import com.trinity.sample.data.repository.MediaUtils
-import com.trinity.sample.ui.theme.AmberAudio
-import com.trinity.sample.ui.theme.CoralRecord
-import com.trinity.sample.ui.theme.CyanAccent
-import com.trinity.sample.ui.theme.Obsidian
+import com.trinity.sample.ui.theme.DangerRed
+import com.trinity.sample.ui.theme.SoundAmberText
+import com.trinity.sample.ui.theme.StudioBackground
 import com.trinity.sample.ui.theme.StudioDock
 import com.trinity.sample.ui.theme.StudioOutline
 import com.trinity.sample.ui.theme.StudioSurfaceHigh
 import com.trinity.sample.ui.theme.SuccessGreen
-import com.trinity.sample.ui.theme.TextMuted
 import com.trinity.sample.ui.theme.TextPrimary
 import com.trinity.sample.ui.theme.TextSecondary
-import com.trinity.sample.ui.theme.VioletFx
+import com.trinity.sample.ui.theme.VideoBlue
 import com.trinity.sample.ui.viewmodel.StudioViewModel
 import java.io.File
 
@@ -99,7 +95,7 @@ fun ExportScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Obsidian)
+            .background(StudioBackground)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
@@ -135,23 +131,20 @@ fun ExportScreen(
             ) {
                 Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(CoralRecord.copy(alpha = 0.16f)),
+                        modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(VideoBlue.copy(alpha = 0.16f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.Movie, null, tint = CoralRecord, modifier = Modifier.size(26.dp))
+                        Icon(Icons.Rounded.Movie, null, tint = VideoBlue, modifier = Modifier.size(26.dp))
                     }
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(state.projectTitle, style = MaterialTheme.typography.titleMedium, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            text = "${state.clips.size} clips · ${MediaUtils.formatTimeMs(state.totalDurationMs)} · Est. ${MediaUtils.formatFileSize(estBytes)}",
+                            text = stringResource(
+                                R.string.save_estimate, MediaUtils.formatCompactDuration(state.totalDurationMs), MediaUtils.formatFileSize(estBytes)
+                            ),
                             style = MaterialTheme.typography.labelSmall,
-                            color = CyanAccent
-                        )
-                        Text(
-                            text = "${state.canvasConfig.aspectRatio.label} (${state.canvasConfig.scaleMode.label}) · ${state.appliedEffects.size} FX · ${state.textOverlays.size + state.captions.size} Text",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextMuted
+                            color = VideoBlue
                         )
                     }
                 }
@@ -159,51 +152,6 @@ fun ExportScreen(
 
             when (val exportState = state.exportState) {
                 is ExportUiState.Idle -> {
-                    // Prominent Baked Shader MP4 toggle card
-                    Surface(
-                        color = StudioDock,
-                        shape = RoundedCornerShape(20.dp),
-                        modifier = Modifier.fillMaxWidth().border(
-                            1.dp,
-                            if (profile.bakeShaders) CyanAccent.copy(alpha = 0.7f) else StudioOutline,
-                            RoundedCornerShape(20.dp)
-                        )
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(16.dp)
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(
-                                    if (profile.bakeShaders) CyanAccent.copy(alpha = 0.18f) else StudioSurfaceHigh
-                                )
-                            ) {
-                                Icon(Icons.Rounded.AutoAwesome, null, tint = if (profile.bakeShaders) CyanAccent else TextMuted, modifier = Modifier.size(20.dp))
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (profile.bakeShaders) "Baked Shader MP4 (H.264)" else "Fast Lossless Remux",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = TextPrimary
-                                )
-                                Text(
-                                    text = if (profile.bakeShaders) "Bakes LUTs, FX shaders, Fill/Fit/Blur BG & keyframes via OpenGL ES."
-                                    else "Copies original video tracks rapidly with zero shader re-encoding.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TextSecondary
-                                )
-                            }
-                            Switch(
-                                checked = profile.bakeShaders,
-                                onCheckedChange = { enabled -> viewModel.updateExportProfile { it.copy(bakeShaders = enabled) } },
-                                colors = SwitchDefaults.colors(checkedTrackColor = CyanAccent, checkedThumbColor = Color.Black),
-                                modifier = Modifier.testTag("export_bake_shaders_switch")
-                            )
-                        }
-                    }
-
                     // Encoding Settings Card
                     Surface(
                         color = StudioDock,
@@ -223,13 +171,13 @@ fun ExportScreen(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .clip(RoundedCornerShape(12.dp))
-                                                .background(if (selected) CoralRecord.copy(alpha = 0.18f) else StudioSurfaceHigh)
-                                                .border(1.dp, if (selected) CoralRecord else StudioOutline, RoundedCornerShape(12.dp))
+                                                .background(if (selected) VideoBlue.copy(alpha = 0.18f) else StudioSurfaceHigh)
+                                                .border(1.dp, if (selected) VideoBlue else StudioOutline, RoundedCornerShape(12.dp))
                                                 .clickable { viewModel.updateExportProfile { it.copy(resolution = preset) } }
-                                                .padding(vertical = 10.dp)
+                                                .heightIn(min = 48.dp)
                                                 .testTag("export_res_${preset.label}")
                                         ) {
-                                            Text(preset.label, style = MaterialTheme.typography.labelLarge, color = if (selected) CoralRecord else TextPrimary)
+                                            Text(preset.label, style = MaterialTheme.typography.labelLarge, color = if (selected) VideoBlue else TextPrimary)
                                         }
                                     }
                                 }
@@ -239,7 +187,7 @@ fun ExportScreen(
                                 Text(stringResource(R.string.label_framerate), style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     listOf(25, 30, 60).forEach { fps ->
-                                        SelectablePill("$fps fps", profile.frameRate == fps, CyanAccent) {
+                                        SelectablePill(stringResource(R.string.frames_per_second, fps), profile.frameRate == fps, VideoBlue) {
                                             viewModel.updateExportProfile { it.copy(frameRate = fps) }
                                         }
                                     }
@@ -247,10 +195,10 @@ fun ExportScreen(
                             }
 
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("${stringResource(R.string.label_bitrate)} · ${profile.videoBitRateKbps / 1000f} Mbps", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                Text(stringResource(R.string.label_bitrate), style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     listOf(2000, 4500, 6500, 8500).forEach { kbps ->
-                                        SelectablePill("${kbps / 1000f}M", profile.videoBitRateKbps == kbps, VioletFx) {
+                                        SelectablePill(stringResource(R.string.megabits, kbps / 1000f), profile.videoBitRateKbps == kbps, VideoBlue) {
                                             viewModel.updateExportProfile { it.copy(videoBitRateKbps = kbps) }
                                         }
                                     }
@@ -262,25 +210,7 @@ fun ExportScreen(
                                 Switch(
                                     checked = profile.saveCopyToGallery,
                                     onCheckedChange = { c -> viewModel.updateExportProfile { it.copy(saveCopyToGallery = c) } },
-                                    colors = SwitchDefaults.colors(checkedTrackColor = CyanAccent, checkedThumbColor = Color.Black)
-                                )
-                            }
-                        }
-                    }
-
-                    if (state.selectedMusic != null) {
-                        Surface(
-                            color = AmberAudio.copy(alpha = 0.12f),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth().border(1.dp, AmberAudio.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
-                        ) {
-                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
-                                Icon(Icons.Rounded.Info, null, tint = AmberAudio, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = "Visual shaders, LUTs, and canvas scaling are baked directly into the MP4. Mixed BGM tracks remain preview-only in this release.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TextPrimary
+                                    colors = SwitchDefaults.colors(checkedTrackColor = VideoBlue, checkedThumbColor = Color.White)
                                 )
                             }
                         }
@@ -288,12 +218,12 @@ fun ExportScreen(
 
                     Button(
                         onClick = { viewModel.startExport() },
-                        colors = ButtonDefaults.buttonColors(containerColor = CoralRecord, contentColor = Color.White),
+                        colors = ButtonDefaults.buttonColors(containerColor = VideoBlue, contentColor = Color.White),
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth().height(54.dp).testTag("start_export_button")
                     ) {
                         Text(
-                            text = if (profile.bakeShaders) "Bake & Export MP4" else "Fast Export MP4",
+                            text = stringResource(R.string.save_video),
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                         )
                     }
@@ -302,15 +232,15 @@ fun ExportScreen(
                 is ExportUiState.Exporting -> {
                     Surface(color = StudioDock, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().border(1.dp, StudioOutline, RoundedCornerShape(24.dp))) {
                         Column(modifier = Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator(progress = { exportState.progress }, color = CyanAccent, trackColor = StudioSurfaceHigh, strokeWidth = 6.dp, modifier = Modifier.size(84.dp))
+                            CircularProgressIndicator(progress = { exportState.progress }, color = VideoBlue, trackColor = StudioSurfaceHigh, strokeWidth = 6.dp, modifier = Modifier.size(84.dp))
                             Spacer(Modifier.height(16.dp))
                             Text("${(exportState.progress * 100).toInt()}%", style = MaterialTheme.typography.displayMedium, color = TextPrimary, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(6.dp))
-                            Text(exportState.statusMessage, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                            Text(stringResource(R.string.saving_keep_open), style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                             Spacer(Modifier.height(16.dp))
                             LinearProgressIndicator(
                                 progress = { exportState.progress },
-                                color = CoralRecord,
+                                color = VideoBlue,
                                 trackColor = StudioSurfaceHigh,
                                 modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
                             )
@@ -330,10 +260,6 @@ fun ExportScreen(
                             }
                             Spacer(Modifier.height(10.dp))
                             Text(stringResource(R.string.label_export_complete), style = MaterialTheme.typography.titleLarge, color = TextPrimary, fontWeight = FontWeight.Bold)
-                            if (exportState.bakedShaders) {
-                                Spacer(Modifier.height(4.dp))
-                                Text("OpenGL ES LUT & FX Baked", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = CyanAccent)
-                            }
                             Spacer(Modifier.height(14.dp))
 
                             val outFile = File(exportState.outputPath)
@@ -358,16 +284,16 @@ fun ExportScreen(
                             }
                             Spacer(Modifier.height(4.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Duration", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                                Text(stringResource(R.string.label_length), style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                                 Text(MediaUtils.formatTimeMs(exportState.durationMs), style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                             }
                             if (exportState.savedToGallery) {
                                 Spacer(Modifier.height(6.dp))
-                                Text("Saved to Movies/Trinity in Gallery", style = MaterialTheme.typography.labelSmall, color = SuccessGreen)
+                                Text(stringResource(R.string.saved_to_gallery), style = MaterialTheme.typography.labelSmall, color = SuccessGreen)
                             }
                             exportState.warnings.forEach { warn ->
                                 Spacer(Modifier.height(4.dp))
-                                Text("Note: $warn", style = MaterialTheme.typography.labelSmall, color = AmberAudio)
+                                Text(warn, style = MaterialTheme.typography.labelSmall, color = SoundAmberText)
                             }
 
                             Spacer(Modifier.height(16.dp))
@@ -381,23 +307,23 @@ fun ExportScreen(
                                                 putExtra(Intent.EXTRA_STREAM, uri)
                                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                             }
-                                            context.startActivity(Intent.createChooser(shareIntent, "Share Video"))
+                                            context.startActivity(Intent.createChooser(shareIntent, context.getString(R.string.action_share_video)))
                                         }
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = CyanAccent, contentColor = Color.Black),
+                                    colors = ButtonDefaults.buttonColors(containerColor = VideoBlue, contentColor = Color.White),
                                     modifier = Modifier.weight(1f).testTag("share_video_button")
                                 ) {
                                     Icon(Icons.Rounded.Share, null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Share", fontWeight = FontWeight.Bold)
+                                    Text(stringResource(R.string.action_share_video), fontWeight = FontWeight.Bold)
                                 }
                                 OutlinedButton(
-                                    onClick = { viewModel.resetProject(); onNewProject() },
+                                    onClick = { viewModel.resetExportState(); onNewProject() },
                                     modifier = Modifier.weight(1f).testTag("new_project_button")
                                 ) {
                                     Icon(Icons.Rounded.Videocam, null, tint = TextPrimary, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("New", color = TextPrimary)
+                                    Text(stringResource(R.string.home_new_video), color = TextPrimary)
                                 }
                             }
                         }
@@ -405,9 +331,9 @@ fun ExportScreen(
                 }
 
                 is ExportUiState.Error -> {
-                    Surface(color = StudioDock, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().border(1.dp, CoralRecord.copy(alpha = 0.5f), RoundedCornerShape(24.dp))) {
+                    Surface(color = StudioDock, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().border(1.dp, VideoBlue.copy(alpha = 0.5f), RoundedCornerShape(24.dp))) {
                         Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Rounded.ErrorOutline, null, tint = CoralRecord, modifier = Modifier.size(44.dp))
+                            Icon(Icons.Rounded.ErrorOutline, null, tint = DangerRed, modifier = Modifier.size(44.dp))
                             Spacer(Modifier.height(10.dp))
                             Text(stringResource(R.string.label_export_failed), style = MaterialTheme.typography.titleLarge, color = TextPrimary)
                             Spacer(Modifier.height(6.dp))
@@ -415,10 +341,10 @@ fun ExportScreen(
                             Spacer(Modifier.height(16.dp))
                             Button(
                                 onClick = { viewModel.resetExportState() },
-                                colors = ButtonDefaults.buttonColors(containerColor = CoralRecord),
+                                colors = ButtonDefaults.buttonColors(containerColor = VideoBlue),
                                 modifier = Modifier.testTag("retry_export_button")
                             ) {
-                                Text("Try Again")
+                                Text(stringResource(R.string.try_again))
                             }
                         }
                     }
