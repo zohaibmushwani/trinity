@@ -1,0 +1,249 @@
+#include "compositor.h"
+
+#include <GLES2/gl2ext.h>
+
+#include <algorithm>
+#include <cmath>
+
+#include "shaders.h"
+
+namespace trinity {
+
+namespace {
+
+using Matrix = std::array<float, 16>;
+
+constexpr Matrix kFlipY = {1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1};
+constexpr float kQuad[] = {-1, -1, 1, -1, -1, 1, 1, 1};
+
+// Places a unit quad: half sizes in pixels, rotated about its own centre.
+Matrix Place(float half_width, float half_height, float degrees, float x,
+             float y, float canvas_width, float canvas_height) {
+  const float radians = -degrees * static_cast<float>(M_PI) / 180;
+  const float c = std::cos(radians), s = std::sin(radians);
+  const float sx = 2 / canvas_width, sy = 2 / canvas_height;
+  Matrix m{};
+  m[0] = c * half_width * sx;
+  m[1] = s * half_width * sy;
+  m[4] = -s * half_height * sx;
+  m[5] = c * half_height * sy;
+  m[10] = 1;
+  m[12] = x * 2 - 1;
+  m[13] = 1 - y * 2;
+  m[15] = 1;
+  return m;
+}
+
+GLuint Compile(GLenum type, const std::string& source, std::string* error) {
+  const GLuint shader = glCreateShader(type);
+  const char* text = source.c_str();
+  glShaderSource(shader, 1, &text, nullptr);
+  glCompileShader(shader);
+  GLint ok = 0;
+  glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
+  if (ok) return shader;
+  char log[1024] = "";
+  glGetShaderInfoLog(shader, sizeof(log), nullptr, log);
+  *error = std::string("shader: ") + log;
+  glDeleteShader(shader);
+  return 0;
+}
+
+GLuint Link(const std::string& fragment, std::string* error) {
+  const GLuint vs = Compile(GL_VERTEX_SHADER, kVertexShader, error);
+  const GLuint fs = vs ? Compile(GL_FRAGMENT_SHADER, fragment, error) : 0;
+  if (!fs) {
+    if (vs) glDeleteShader(vs);
+    return 0;
+  }
+  const GLuint program = glCreateProgram();
+  glAttachShader(program, vs);
+  glAttachShader(program, fs);
+  glBindAttribLocation(program, 0, "aPosition");
+  glLinkProgram(program);
+  glDeleteShader(vs);
+  glDeleteShader(fs);
+  GLint ok = 0;
+  glGetProgramiv(program, GL_LINK_STATUS, &ok);
+  if (ok) return program;
+  char log[1024] = "";
+  glGetProgramInfoLog(program, sizeof(log), nullptr, log);
+  *error = std::string("program: ") + log;
+  glDeleteProgram(program);
+  return 0;
+}
+
+std::string Fragment(const char* body, bool external) {
+  return std::string(external ? kExternalHeader : "") + kPrecision +
+         (external ? kExternalSampler : kFlatSampler) + body;
+}
+
+void Set(GLuint program, const char* name, float value) {
+  glUniform1f(glGetUniformLocation(program, name), value);
+}
+
+void Set(GLuint program, const char* name, const std::array<float, 3>& v) {
+  glUniform3f(glGetUniformLocation(program, name), v[0], v[1], v[2]);
+}
+
+void Set(GLuint program, const char* name, const Matrix& m) {
+  glUniformMatrix4fv(glGetUniformLocation(program, name), 1, GL_FALSE,
+                     m.data());
+}
+
+void BindPicture(GLuint program, const Layer& layer) {
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(layer.external ? GL_TEXTURE_EXTERNAL_OES : GL_TEXTURE_2D,
+                layer.texture);
+  glUniform1i(glGetUniformLocation(program, "uTexture"), 0);
+  Set(program, "uTexMatrix", layer.external ? layer.texture_matrix : kFlipY);
+}
+
+}  // namespace
+
+std::string Compositor::Init(bool support_external) {
+  std::string error;
+  for (int external = 0; external <= (support_external ? 1 : 0); ++external) {
+    video_[external] = Link(Fragment(kVideoShader, external), &error);
+    if (!video_[external]) break;
+    overlay_[external] = Link(Fragment(kOverlayShader, external), &error);
+    if (!overlay_[external]) break;
+  }
+  if (error.empty()) {
+    gradient_ = Link(std::string(kPrecision) + kGradientShader, &error);
+  }
+  if (!error.empty()) {
+    Release();
+    return error;
+  }
+  const uint8_t white[4] = {255, 255, 255, 255};
+  glGenTextures(1, &blank_);
+  glBindTexture(GL_TEXTURE_2D, blank_);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+               white);
+  return "";
+}
+
+void Compositor::Release() {
+  for (GLuint* program : {&video_[0], &video_[1], &overlay_[0], &overlay_[1],
+                          &gradient_}) {
+    if (*program) glDeleteProgram(*program);
+    *program = 0;
+  }
+  if (blank_) glDeleteTextures(1, &blank_);
+  blank_ = 0;
+}
+
+void Compositor::Draw(const std::vector<Layer>& layers, int width,
+                      int height) {
+  width_ = std::max(1, width);
+  height_ = std::max(1, height);
+  glViewport(0, 0, width, height);
+  glDisable(GL_DEPTH_TEST);
+  glDisable(GL_SCISSOR_TEST);
+  glClearColor(0, 0, 0, 1);
+  glClear(GL_COLOR_BUFFER_BIT);
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+  for (const Layer& layer : layers) {
+    if (!layer.texture) continue;
+    if (layer.kind == LayerKind::kMain) {
+      DrawMain(layer);
+    } else {
+      DrawOverlay(layer);
+    }
+  }
+}
+
+void Compositor::DrawMain(const Layer& layer) {
+  const float w = std::max(1.0f, layer.width);
+  const float h = std::max(1.0f, layer.height);
+  const float fill = std::max(width_ / w, height_ / h);
+  const float fit = std::min(width_ / w, height_ / h);
+  if (layer.mode == ScaleMode::kBlurBackground) {
+    DrawVideoPass(layer,
+                  Place(w * fill / 2, h * fill / 2, 0, 0.5f, 0.5f, width_,
+                        height_),
+                  true);
+  } else {
+    DrawGradient(layer);
+  }
+  const float scale = (layer.mode == ScaleMode::kFill ? fill : fit) *
+                      std::clamp(layer.scale, 0.05f, 10.0f);
+  DrawVideoPass(layer,
+                Place(w * scale / 2, h * scale / 2, layer.rotation, layer.x,
+                      layer.y, width_, height_),
+                false);
+}
+
+void Compositor::DrawGradient(const Layer& layer) {
+  glUseProgram(gradient_);
+  Set(gradient_, "uMvpMatrix",
+      Place(width_ / 2, height_ / 2, 0, 0.5f, 0.5f, width_, height_));
+  Set(gradient_, "uTexMatrix", kFlipY);
+  Set(gradient_, "uColorTop", layer.background_top);
+  Set(gradient_, "uColorBottom", layer.background_bottom);
+  DrawQuad();
+}
+
+void Compositor::DrawVideoPass(const Layer& layer, const Matrix& mvp,
+                               bool blur_pass) {
+  const GLuint program = video_[layer.external];
+  if (!program) return;
+  glUseProgram(program);
+  BindPicture(program, layer);
+  glActiveTexture(GL_TEXTURE1);
+  glBindTexture(GL_TEXTURE_2D, layer.lut ? layer.lut : blank_);
+  glUniform1i(glGetUniformLocation(program, "uLutTexture"), 1);
+  Set(program, "uMvpMatrix", mvp);
+  Set(program, "uHasLut", layer.lut ? 1.0f : 0.0f);
+  Set(program, "uFilterIntensity", layer.filter_intensity);
+  Set(program, "uBrightness", layer.brightness);
+  Set(program, "uContrast", layer.contrast);
+  Set(program, "uSaturation", layer.saturation);
+  Set(program, "uWarmth", layer.warmth);
+  Set(program, "uVignette", layer.vignette);
+  Set(program, "uSharpen", layer.sharpen);
+  Set(program, "uFallbackTint", layer.tint);
+  Set(program, "uFallbackContrast", layer.filter_contrast);
+  Set(program, "uFallbackSaturation", layer.filter_saturation);
+  Set(program, "uFallbackBrightness", layer.filter_brightness);
+  glUniform1i(glGetUniformLocation(program, "uEffectType"), layer.effect);
+  Set(program, "uTime", layer.effect_seconds);
+  Set(program, "uOpacity",
+      blur_pass ? 1.0f : std::clamp(layer.opacity, 0.0f, 1.0f));
+  Set(program, "uIsBlurPass", blur_pass ? 1.0f : 0.0f);
+  Set(program, "uBlurRadius",
+      2.5f + std::clamp(layer.blur, 0.1f, 1.0f) * 11.0f);
+  glUniform2f(glGetUniformLocation(program, "uTexelSize"), 1 / layer.width,
+              1 / layer.height);
+  DrawQuad();
+}
+
+void Compositor::DrawOverlay(const Layer& layer) {
+  const GLuint program = overlay_[layer.external];
+  if (!program || layer.width <= 0 || layer.height <= 0) return;
+  const float w = width_ * layer.scale;
+  const float h = w * layer.height / layer.width;
+  glUseProgram(program);
+  BindPicture(program, layer);
+  Set(program, "uMvpMatrix",
+      Place(w / 2, h / 2, layer.rotation, layer.x, layer.y, width_, height_));
+  Set(program, "uOpacity", std::clamp(layer.opacity, 0.0f, 1.0f));
+  glUniform2f(glGetUniformLocation(program, "uSize"), w, h);
+  Set(program, "uRadius",
+      std::min(layer.corner_radius * width_, std::min(w, h) / 2));
+  DrawQuad();
+}
+
+void Compositor::DrawQuad() {
+  glBindBuffer(GL_ARRAY_BUFFER, 0);
+  glEnableVertexAttribArray(0);
+  glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, kQuad);
+  glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+  glDisableVertexAttribArray(0);
+}
+
+}  // namespace trinity
