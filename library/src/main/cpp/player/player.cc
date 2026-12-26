@@ -1362,6 +1362,16 @@ void Player::OnGLWindowCreate() {
             LOGE("MakeCurrent error");
             return;
         }
+        // Query surface size if not set, to handle cases where OnSurfaceChanged is called with 0,0
+        if (surface_width_ == 0 || surface_height_ == 0) {
+            int width = core_->QuerySurface(render_surface_, EGL_WIDTH);
+            int height = core_->QuerySurface(render_surface_, EGL_HEIGHT);
+            if (width > 0 && height > 0) {
+                surface_width_ = width;
+                surface_height_ = height;
+                LOGI("Updated surface size from EGL: %d x %d", width, height);
+            }
+        }
     }
     if (nullptr == render_screen_) {
         render_screen_ = new OpenGL(surface_width_, surface_height_, DEFAULT_VERTEX_SHADER, DEFAULT_FRAGMENT_SHADER);

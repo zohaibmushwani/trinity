@@ -1,8 +1,5 @@
 apply plugin: 'com.android.library'
-apply plugin: 'com.novoda.bintray-release'
-apply from: rootProject.file("secret.gradle")
 apply plugin: 'kotlin-android'
-apply plugin: 'kotlin-android-extensions'
 apply plugin: 'bugly'
 
 bugly {
@@ -12,11 +9,17 @@ bugly {
 }
 
 android {
-    compileSdkVersion 29
+    namespace 'com.trinity'
+    compileSdkVersion 34
+    ndkVersion "26.1.10909125"
+
+    buildFeatures {
+        viewBinding true
+    }
 
     defaultConfig {
         minSdkVersion 16
-        targetSdkVersion 29
+        targetSdkVersion 34
         versionCode 1
         versionName "0.2.9.1"
 
@@ -44,7 +47,7 @@ android {
 
     externalNativeBuild {
         cmake {
-            version "3.10.2"
+            version "3.30.3"
             path "src/main/cpp/CMakeLists.txt"
         }
     }
@@ -70,10 +73,10 @@ dependencies {
 }
 
 //生成源文件
-task sourcesJar(type: Jar) {
-    from android.sourceSets.main.java.srcDirs
-    classifier = 'sources'
-}
+//task sourcesJar(type: Jar) {
+//    from android.sourceSets.main.java.srcDirs
+//    archiveClassifier.set('sources')
+//}
 
 //生成Javadoc文档
 //task javadoc(type: Javadoc) {
@@ -93,27 +96,9 @@ task sourcesJar(type: Jar) {
 //    into "docs"
 //}
 
-//上传到JCenter所需要的源码文件
-artifacts {
-//    archives javadocJar
-    archives sourcesJar
-}
-
 //解决 JavaDoc 中文注释生成失败的问题
 tasks.withType(Javadoc) {
     options.addStringOption('Xdoclint:none', '-quiet')
     options.addStringOption('encoding', 'UTF-8')
     options.addStringOption('charSet', 'UTF-8')
-}
-
-publish {
-    userOrg = 'wlanjie'
-    groupId = 'com.github.wlanjie'
-    artifactId = 'trinity'
-    publishVersion = '0.2.9.1'
-    desc = 'android short video sdk'
-    website = 'https://github.com/wlanjie/trinity'
-
-    bintrayUser = bintray_user
-    bintrayKey = bintray_key
 }

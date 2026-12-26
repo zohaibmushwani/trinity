@@ -61,7 +61,7 @@ elif [ "$ARCH" = "arm64-v8a" ]; then
     CROSS_PREFIX=aarch64-linux-android
     TOOLCHAIN_NAME=${CROSS_PREFIX}-${GCC_64_VER}
     CFG_FLAGS="$CFG_FLAGS --arch=aarch64 --enable-yasm"
-    EXTRA_CFLAGS="$EXTRA_CFLAGS -enable-yasm -march=armv8-a -DANDROID -D__ARM_ARCH_8__ -D__ARM_ARCH_8A__ -D__ARM_NEON__ -O3"
+    EXTRA_CFLAGS="$EXTRA_CFLAGS -fPIC -march=armv8-a -DANDROID -D__ARM_ARCH_8__ -D__ARM_ARCH_8A__ -D__ARM_NEON__ -O3"
     EXTRA_LDFLAGS="$EXTRA_LDFLAGS"
     ASSEMBLER_SUB_DIRS="aarch64 neon"
 
@@ -149,6 +149,7 @@ CFG_FLAGS="$CFG_FLAGS $COMMON_CFG_FLAGS"
 CFG_FLAGS="$CFG_FLAGS --prefix=$PREFIX"
 CFG_FLAGS="$CFG_FLAGS --cross-prefix=${CROSS_PREFIX}-"
 CFG_FLAGS="$CFG_FLAGS --target-os=linux"
+CFG_FLAGS="$CFG_FLAGS --enable-pic"
 CFG_FLAGS="$CFG_FLAGS --enable-asm"
 CFG_FLAGS="$CFG_FLAGS --enable-inline-asm"
 cd ffmpeg
