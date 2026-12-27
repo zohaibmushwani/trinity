@@ -89,3 +89,21 @@ How it is applied: every screen is a dark studio lit by the colours of the user'
 > jo ui aap ne dii thi behtareen thi leken ham ne ne tools aur usky sath interaction asaan banana hai.
 
 How it is applied: the look stays. The work goes into tools and how they are used: a tool works on the clip on screen without selecting it first, shows one large slider at a time, and is moved, resized and turned on the video itself. New tools follow, starting with transitions between clips. The reasons are in `docs/design/SCREEN_CHOICES.md`.
+
+## 2026-12-27, tools like a standard editor, then hold
+
+> look buhut behtar hua wo more ka button na ho bass saary menu sb menu aur bottom toolpance speed curve har tool aik standard video editor ki tarha ho new features add hoty jayengy sath sath
+
+How it is applied: not yet in code. Coding was put on hold in the same message, until the owner says to start again. The list is in `docs/RESTART.md`.
+
+## 2026-12-27, study CapCut, FStudio and BeatViz
+
+The owner asked for CapCut to be studied on the phone, for lessons to be taken from their FStudio and BeatViz apps ("acha app banana hai performant banana hai aur features b capcut ki tarah achi look behtareen easy to use ho"), and to learn how premium features are built. The smaller Sonnet model is preferred, to save tokens without losing quality.
+
+How it is applied: study only. Results are summarised in `docs/RESTART.md`.
+
+## 2026-12-27, keep the plan in the cloud
+
+> plan aur screenshots cloud par rakhy taky batky na kabi aur start ho jaye
+
+How it is applied: `docs/RESTART.md` and the screenshots in `docs/design/screen-glow/`.
