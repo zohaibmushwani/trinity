@@ -141,7 +141,8 @@ data class TextOverlayItem(
     val colorHex: String = "#FFFFFF",
     val positionX: Float = 0.5f,    // 0.1f .. 0.9f fraction
     val positionY: Float = 0.72f,   // 0.1f .. 0.9f fraction
-    val scale: Float = 1.0f,        // 0.6f .. 2.0f
+    val scale: Float = 1.0f,        // 0.4f .. 4.0f
+    val rotationDeg: Float = 0f,
     val startMs: Long = 0L,
     val endMs: Long = 5000L
 )

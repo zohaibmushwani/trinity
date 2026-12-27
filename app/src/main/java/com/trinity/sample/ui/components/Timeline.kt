@@ -1,11 +1,9 @@
 package com.trinity.sample.ui.components
 
-import androidx.compose.foundation.clickable
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -17,6 +15,7 @@ import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,9 +34,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.PictureInPicture
+import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.Title
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -57,22 +60,25 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -90,32 +96,35 @@ import com.trinity.sample.domain.engine.ClipTimeMap
 import com.trinity.sample.domain.engine.ItemKind
 import com.trinity.sample.domain.engine.ItemRef
 import com.trinity.sample.domain.engine.ItemSpan
+import com.trinity.sample.domain.engine.TimelineEditor
 import com.trinity.sample.domain.engine.TrimEdge
 import com.trinity.sample.engine.Waveform
+import com.trinity.sample.ui.theme.Fill
+import com.trinity.sample.ui.theme.Ink
+import com.trinity.sample.ui.theme.InkOnSun
 import com.trinity.sample.ui.theme.SoundAmber
-import com.trinity.sample.ui.theme.SoundAmberContainer
-import com.trinity.sample.ui.theme.SoundAmberText
-import com.trinity.sample.ui.theme.StudioSurfaceHigh
 import com.trinity.sample.ui.theme.TextPlum
-import com.trinity.sample.ui.theme.TextPlumContainer
-import com.trinity.sample.ui.theme.TextPrimary
 import com.trinity.sample.ui.theme.TextSecondary
 import com.trinity.sample.ui.theme.VideoBlue
-import com.trinity.sample.ui.theme.VideoBlueContainer
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val LabelWidth = 56.dp
-private val RulerHeight = 32.dp
-private val RowHeight = 52.dp
-private val LaneGap = 4.dp
-private val HandleWidth = 20.dp
+private val RulerHeight = 26.dp
+private val ClipHeight = 62.dp
+/** Everything else on the timeline. High enough for a finger; the item inside is a little lower. */
+private val RowHeight = 48.dp
+private val LaneGap = 2.dp
+private val HandleWidth = 18.dp
 private val HandleTouch = 48.dp
 private val SnapReach = 8.dp
 private val ReorderTile = 60.dp
-private const val PLAYHEAD_SHARE = 0.36f
+private const val PLAYHEAD_SHARE = 0.5f
 
-/** Height that shows every lane without scrolling, up to a few extra rows. */
-fun timelineHeight(rows: Int): Dp = RulerHeight + RowHeight * rows + LaneGap * 3
+/** Height that shows every lane without scrolling. */
+fun timelineHeight(lanes: List<LaneRows>): Dp = RulerHeight + LaneGap * 3 + lanes.fold(0.dp) { sum, lane -> sum + lane.height }
+
+private val LaneRows.height: Dp get() = rows.indices.fold(0.dp) { sum, row -> sum + rowHeight(row) }
+private fun LaneRows.rowHeight(row: Int): Dp = if (lane == Lane.VIDEO && row == 0) ClipHeight else RowHeight
 
 /**
  * The timeline. The playhead stays in place and the project moves under it, so scrolling and
@@ -138,8 +147,8 @@ fun Timeline(
     val totalMs = project.totalDurationMs
     state.setLimits(density.density, maxOf(totalMs, project.sounds.maxOfOrNull { it.lengthMs } ?: 0L))
 
-    BoxWithConstraints(modifier.background(StudioSurfaceHigh).clipToBounds().testTag("timeline")) {
-        val laneWidthPx = with(density) { (maxWidth - LabelWidth).toPx() }
+    BoxWithConstraints(modifier.clipToBounds().testTag("timeline")) {
+        val laneWidthPx = with(density) { maxWidth.toPx() }
         val playheadPx = laneWidthPx * PLAYHEAD_SHARE
         val viewMs = { (state.heldMs ?: positionMs()) + state.shiftMs }
         // Whole milliseconds are lost in a slow scroll without this.
@@ -170,28 +179,25 @@ fun Timeline(
                 .scrollable(scrub, Orientation.Horizontal, enabled = !state.isDragging, reverseDirection = direction < 0)
                 .pointerInput(Unit) { detectTapGestures { actions.select(null) } }
         ) {
-            Ruler(project.beatMarkersMs, totalMs, viewMs, playheadPx, state, Modifier.padding(start = LabelWidth).fillMaxWidth().height(RulerHeight))
+            Ruler(project.beatMarkersMs, totalMs, viewMs, playheadPx, state, Modifier.fillMaxWidth().height(RulerHeight))
             Column(
                 Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(LaneGap)
             ) {
                 lanes.forEach { lane ->
-                    Row(Modifier.fillMaxWidth().height(RowHeight * lane.rows.size)) {
-                        LaneLabel(lane.lane)
-                        Column(Modifier.weight(1f).fillMaxHeight().clipToBounds().background(lane.lane.background)) {
-                            lane.rows.forEachIndexed { row, items ->
-                                Box(Modifier.fillMaxWidth().height(RowHeight)) {
-                                    if (items.isEmpty()) EmptyLane(lane.lane, viewMs, playheadPx, state) { actions.add(lane.lane) }
-                                    if (lane.lane == Lane.VIDEO && row == 0 && items.isNotEmpty() && state.reorder == null) {
-                                        AddClip({ playheadPx + state.px(totalMs - viewMs()) }) { actions.add(Lane.VIDEO) }
-                                    }
-                                    items.forEach { item ->
-                                        key(item.ref) {
-                                            TimelineItem(
-                                                project, item, selection == item.ref, positionMs, viewMs, playheadPx,
-                                                laneWidthPx, direction, state, actions, loadSoundLevels
-                                            )
-                                        }
+                    Column(Modifier.fillMaxWidth().height(lane.height).clipToBounds()) {
+                        lane.rows.forEachIndexed { row, items ->
+                            Box(Modifier.fillMaxWidth().height(lane.rowHeight(row))) {
+                                if (items.isEmpty()) EmptyLane(lane.lane, totalMs, viewMs, playheadPx, state) { actions.add(lane.lane) }
+                                if (lane.lane == Lane.VIDEO && row == 0 && items.isNotEmpty() && state.reorder == null) {
+                                    AddClip({ playheadPx + state.px(totalMs - viewMs()) }) { actions.add(Lane.VIDEO) }
+                                }
+                                items.forEach { item ->
+                                    key(item.ref) {
+                                        TimelineItem(
+                                            project, item, selection == item.ref, positionMs, viewMs, playheadPx,
+                                            laneWidthPx, direction, state, actions, loadSoundLevels
+                                        )
                                     }
                                 }
                             }
@@ -201,68 +207,58 @@ fun Timeline(
                 Spacer(Modifier.height(LaneGap))
             }
         }
-        Playhead(viewMs, playheadPx, state, Modifier.padding(start = LabelWidth).fillMaxSize())
+        Playhead(viewMs, playheadPx, state, Modifier.fillMaxSize())
+        val dragged = selection?.takeIf { state.isDragging && state.reorder == null }?.let { TimelineEditor.span(project, it) }
+        if (dragged != null) LengthBubble(dragged.endMs - dragged.startMs)
     }
 }
 
-/** Says what an empty lane is for. It starts where the video starts and stays in view. */
+/** How long the dragged item is now. It stays in one place, clear of the finger. */
 @Composable
-private fun EmptyLane(lane: Lane, viewMs: () -> Float, playheadPx: Float, state: TimelineState, onAdd: () -> Unit) {
+private fun BoxScope.LengthBubble(lengthMs: Long) {
+    Text(
+        stringResource(R.string.seconds, "%.1f".format(lengthMs / 1000f)), style = MaterialTheme.typography.labelLarge, color = Ink,
+        modifier = Modifier.align(Alignment.TopCenter).background(Color.White, CircleShape).padding(horizontal = 12.dp, vertical = 3.dp)
+    )
+}
+
+/** A free place as long as the video. Its words say what it is for, and stay in view. */
+@Composable
+private fun EmptyLane(lane: Lane, totalMs: Long, viewMs: () -> Float, playheadPx: Float, state: TimelineState, onAdd: () -> Unit) {
+    val density = LocalDensity.current
     val (ink, label) = when (lane) {
         Lane.VIDEO -> VideoBlue to R.string.tool_add_clip
         Lane.TEXT -> TextPlum to R.string.lane_add_text
-        Lane.SOUND -> SoundAmberText to R.string.lane_add_sound
+        Lane.SOUND -> SoundAmber to R.string.lane_add_sound
     }
-    Row(
-        Modifier
-            .offset { IntOffset((playheadPx - state.px(viewMs())).coerceAtLeast(0f).roundToInt(), 0) }
-            .padding(horizontal = 8.dp).fillMaxHeight().clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onAdd)
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
+    val left = { playheadPx - state.px(viewMs()) }
+    val length = with(density) { state.px(totalMs.toFloat()).toDp() }.coerceAtLeast(168.dp)
+    Box(
+        Modifier.offset { IntOffset(left().roundToInt(), 0) }.wrapContentWidth(Alignment.Start, unbounded = true).width(length).fillMaxHeight()
+            .padding(horizontal = 1.dp, vertical = 5.dp).clip(RoundedCornerShape(12.dp)).background(ink.copy(alpha = 0.14f))
+            .clickable(role = Role.Button, onClick = onAdd),
+        contentAlignment = Alignment.CenterStart
     ) {
-        Icon(Icons.Rounded.Add, null, tint = ink, modifier = Modifier.size(20.dp))
-        Text(stringResource(label), style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 1)
+        Row(
+            Modifier.offset { IntOffset((-left()).coerceIn(0f, (length - 168.dp).toPx()).roundToInt(), 0) }.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(Icons.Rounded.Add, null, tint = ink, modifier = Modifier.size(20.dp))
+            Text(stringResource(label), style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 1)
+        }
     }
 }
 
 @Composable
 private fun AddClip(endPx: () -> Float, onAdd: () -> Unit) {
     Box(
-        Modifier.offset { IntOffset(endPx().roundToInt(), 0) }.width(RowHeight).fillMaxHeight()
+        Modifier.offset { IntOffset(endPx().roundToInt(), 0) }.width(ClipHeight).fillMaxHeight()
             .clickable(role = Role.Button, onClick = onAdd).testTag("timeline_add_clip"),
         contentAlignment = Alignment.Center
     ) {
-        Box(Modifier.size(36.dp).background(TextPrimary, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.Add, stringResource(R.string.tool_add_clip), tint = Color.White, modifier = Modifier.size(22.dp))
+        Box(Modifier.size(44.dp).background(Color.White, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Add, stringResource(R.string.tool_add_clip), tint = Ink, modifier = Modifier.size(26.dp))
         }
-    }
-}
-
-private val Lane.background: Color
-    get() = when (this) {
-        Lane.VIDEO -> VideoBlueContainer
-        Lane.TEXT -> TextPlumContainer
-        Lane.SOUND -> SoundAmberContainer
-    }
-
-@Composable
-private fun LaneLabel(lane: Lane) {
-    val (color, icon, name) = when (lane) {
-        Lane.VIDEO -> Triple(VideoBlue, StudioIcons.Clip, R.string.lane_video)
-        Lane.TEXT -> Triple(TextPlum, Icons.Outlined.Title, R.string.lane_text)
-        Lane.SOUND -> Triple(SoundAmber, Icons.Outlined.MusicNote, R.string.lane_sound)
-    }
-    val ink = if (lane == Lane.SOUND) TextPrimary else Color.White
-    Column(
-        Modifier.width(LabelWidth).fillMaxHeight().background(color).zIndex(1f),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Icon(icon, null, Modifier.size(18.dp), tint = ink)
-        Text(
-            stringResource(name), style = narrowLabel(), color = ink, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 2.dp)
-        )
     }
 }
 
@@ -288,9 +284,11 @@ private fun Ruler(
         val last = minOf(totalMs.toFloat(), viewMs() + state.ms(size.width))
         for (at in first..last.toLong() step stepMs) {
             val text = measurer.measure(MediaUtils.formatCompactDuration(at), style)
-            drawText(text, topLeft = Offset(x(at.toFloat()) - text.size.width / 2f, 0f))
+            val center = x(at.toFloat())
+            // The knob of the playhead is in the middle, so a number there would be covered.
+            if (abs(center - playheadPx) > text.size.width / 2f + 9.dp.toPx()) drawText(text, topLeft = Offset(center - text.size.width / 2f, 2.dp.toPx()))
         }
-        beats.forEach { drawCircle(SoundAmberText, 2.5.dp.toPx(), Offset(x(it.toFloat()), size.height - 4.dp.toPx())) }
+        beats.forEach { drawCircle(SoundAmber, 2.5.dp.toPx(), Offset(x(it.toFloat()), size.height - 4.dp.toPx())) }
     }
 }
 
@@ -301,11 +299,15 @@ private fun Playhead(viewMs: () -> Float, playheadPx: Float, state: TimelineStat
         fun mirror(x: Float) = if (isRtl) size.width - x else x
         state.snapMs?.let {
             val x = mirror(playheadPx + state.px(it - viewMs()))
-            drawLine(VideoBlue, Offset(x, RulerHeight.toPx()), Offset(x, size.height), 2.dp.toPx())
+            drawLine(SoundAmber, Offset(x, RulerHeight.toPx()), Offset(x, size.height), 2.dp.toPx())
         }
         val x = mirror(playheadPx - state.px(state.shiftMs))
-        drawLine(TextPrimary, Offset(x, RulerHeight.toPx() - 8.dp.toPx()), Offset(x, size.height), 2.dp.toPx())
-        drawCircle(TextPrimary, 7.dp.toPx(), Offset(x, RulerHeight.toPx() - 7.dp.toPx()))
+        // A dark edge keeps the white line clear over a bright picture.
+        val top = Offset(x, 12.dp.toPx())
+        val end = Offset(x, size.height)
+        drawLine(Ink.copy(alpha = 0.35f), top, end, 6.dp.toPx(), StrokeCap.Round)
+        drawLine(Color.White, top, end, 3.dp.toPx(), StrokeCap.Round)
+        drawCircle(Color.White, 7.5.dp.toPx(), top)
     }
 }
 
@@ -344,7 +346,7 @@ private fun TimelineItem(
             .wrapContentWidth(Alignment.Start, unbounded = true)
             .width(with(density) { widthPx.toDp() })
             .fillMaxHeight()
-            .padding(horizontal = 1.dp, vertical = 4.dp)
+            .padding(horizontal = 1.dp, vertical = if (item.ref.kind == ItemKind.CLIP) 2.dp else 5.dp)
             .pointerInput(item.ref) { detectTapGestures { actions.select(item.ref) } }
             .pointerInput(item.ref, direction) {
                 detectDragGesturesAfterLongPress(
@@ -373,7 +375,7 @@ private fun TimelineItem(
     if (isSelected && order == null) {
         for (edge in TrimEdge.entries) {
             TrimHandle(
-                edge, { left() + if (edge == TrimEdge.END) widthPx else 0f },
+                edge, if (item.ref.kind == ItemKind.CLIP) 2.dp else 5.dp, { left() + if (edge == TrimEdge.END) widthPx else 0f },
                 stringResource(if (edge == TrimEdge.START) R.string.trim_start else R.string.trim_end),
                 Modifier.pointerInput(item.ref, edge, direction) {
                     detectHorizontalDragGestures(
@@ -392,9 +394,9 @@ private fun TimelineItem(
 
 /** Sits just outside the item, so that even a very short item can be grabbed at either end. */
 @Composable
-private fun TrimHandle(edge: TrimEdge, edgePx: () -> Float, description: String, gesture: Modifier) {
+private fun TrimHandle(edge: TrimEdge, inset: Dp, edgePx: () -> Float, description: String, gesture: Modifier) {
     val density = LocalDensity.current
-    val inside = with(density) { 8.dp.toPx() }
+    val inside = with(density) { 6.dp.toPx() }
     val touch = with(density) { HandleTouch.toPx() }
     val isStart = edge == TrimEdge.START
     Box(
@@ -408,12 +410,12 @@ private fun TrimHandle(edge: TrimEdge, edgePx: () -> Float, description: String,
             .testTag(if (isStart) "trim_start" else "trim_end"),
         contentAlignment = if (isStart) Alignment.CenterEnd else Alignment.CenterStart
     ) {
-        val shape = if (isStart) RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp) else RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp)
+        val shape = if (isStart) RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp) else RoundedCornerShape(topEnd = 12.dp, bottomEnd = 12.dp)
         Box(
-            Modifier.padding(horizontal = 6.dp).width(HandleWidth).fillMaxHeight().background(TextPrimary, shape),
+            Modifier.padding(horizontal = 6.dp, vertical = inset).width(HandleWidth).fillMaxHeight().background(Color.White, shape),
             contentAlignment = Alignment.Center
         ) {
-            Box(Modifier.size(3.dp, 18.dp).background(Color.White, CircleShape))
+            Box(Modifier.size(3.dp, 18.dp).background(Ink.copy(alpha = 0.55f), CircleShape))
         }
     }
 }
@@ -423,15 +425,17 @@ private fun ItemBody(
     project: EditorSnapshot, item: ItemSpan, isSelected: Boolean, name: String, left: () -> Float, laneWidthPx: Float,
     state: TimelineState, loadSoundLevels: suspend (String) -> List<Float>
 ) {
-    val shape = RoundedCornerShape(8.dp)
-    val color = when (item.ref.kind) {
-        ItemKind.CLIP, ItemKind.VIDEO_OVERLAY, ItemKind.EFFECT -> VideoBlue
-        ItemKind.TEXT, ItemKind.CAPTION, ItemKind.STICKER -> TextPlum
-        ItemKind.SOUND -> SoundAmber
+    // Square ends join the trim handles without a gap.
+    val shape = RoundedCornerShape(if (isSelected && state.reorder == null) 0.dp else 12.dp)
+    val fill = when (item.ref.kind) {
+        ItemKind.CLIP, ItemKind.VIDEO_OVERLAY -> Fill.Sky
+        ItemKind.EFFECT -> Fill.Violet
+        ItemKind.TEXT, ItemKind.CAPTION, ItemKind.STICKER -> Fill.Rose
+        ItemKind.SOUND -> Fill.Amber
     }
     Box(
-        Modifier.fillMaxSize().clip(shape).background(color)
-            .border(if (isSelected) 3.dp else 2.dp, if (isSelected) TextPrimary else color, shape)
+        Modifier.fillMaxSize().clip(shape).background(fill)
+            .border(3.dp, if (isSelected) Color.White else Color.Transparent, shape)
     ) {
         when (item.ref.kind) {
             ItemKind.CLIP -> project.clips.find { it.id == item.ref.id }?.let { ClipPictures(it, left, laneWidthPx, state) }
@@ -439,23 +443,35 @@ private fun ItemBody(
             else -> Unit
         }
         if (item.ref.kind != ItemKind.CLIP) {
-            Text(
-                name,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (item.ref.kind == ItemKind.SOUND) TextPrimary else Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
+            val ink = if (item.ref.kind == ItemKind.SOUND) InkOnSun else Color.White
+            Row(
+                Modifier
                     .align(Alignment.CenterStart)
                     // A long item keeps its name in view while it scrolls past.
                     .offset { IntOffset((-left()).coerceAtLeast(0f).roundToInt(), 0) }
-                    .padding(horizontal = 6.dp)
-                    .background(color, RoundedCornerShape(4.dp))
-                    .padding(horizontal = 4.dp)
-            )
+                    .padding(start = if (isSelected) 14.dp else 8.dp, end = 8.dp)
+                    // Keeps the name of a song clear of its sound.
+                    .background(if (item.ref.kind == ItemKind.SOUND) SoundAmber else Color.Transparent, CircleShape)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(item.ref.kind.icon, null, tint = ink, modifier = Modifier.size(16.dp))
+                Text(name, style = narrowLabel().copy(fontWeight = FontWeight.SemiBold), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
+
+private val ItemKind.icon: ImageVector
+    get() = when (this) {
+        ItemKind.CLIP -> StudioIcons.Clip
+        ItemKind.VIDEO_OVERLAY -> Icons.Outlined.PictureInPicture
+        ItemKind.EFFECT -> Icons.Rounded.AutoAwesome
+        ItemKind.TEXT -> Icons.Outlined.Title
+        ItemKind.CAPTION -> Icons.Outlined.Subtitles
+        ItemKind.STICKER -> Icons.Outlined.EmojiEmotions
+        ItemKind.SOUND -> Icons.Outlined.MusicNote
+    }
 
 @Composable
 private fun ClipPictures(clip: MediaClip, left: () -> Float, laneWidthPx: Float, state: TimelineState) {
@@ -508,7 +524,7 @@ private fun SoundBars(sound: SoundItem, left: () -> Float, laneWidthPx: Float, l
             val height = (bars[i] * size.height * 0.8f).coerceAtLeast(3.dp.toPx())
             val x = (i * gap + gap / 2).let { if (isRtl) size.width - it else it }
             drawRoundRect(
-                SoundAmberText, Offset(x - 1.25.dp.toPx(), (size.height - height) / 2), Size(2.5.dp.toPx(), height),
+                InkOnSun.copy(alpha = 0.6f), Offset(x - 1.25.dp.toPx(), (size.height - height) / 2), Size(2.5.dp.toPx(), height),
                 CornerRadius(1.5.dp.toPx())
             )
         }

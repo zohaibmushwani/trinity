@@ -2,63 +2,88 @@ package com.trinity.sample.ui.screens
 
 import android.graphics.Bitmap
 import android.text.format.DateUtils
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -66,25 +91,36 @@ import androidx.compose.ui.unit.dp
 import com.trinity.sample.R
 import com.trinity.sample.data.model.AspectRatioPreset
 import com.trinity.sample.data.model.ExportedVideoItem
+import com.trinity.sample.data.model.MediaClip
 import com.trinity.sample.data.model.ProjectDraft
 import com.trinity.sample.data.repository.FilmstripCache
 import com.trinity.sample.data.repository.MediaUtils
 import com.trinity.sample.ui.components.BigButton
 import com.trinity.sample.ui.components.BrandMark
-import com.trinity.sample.ui.components.StudioIcons
+import com.trinity.sample.ui.components.GlassButton
+import com.trinity.sample.ui.components.GlowBackdrop
+import com.trinity.sample.ui.components.MiniTimeline
+import com.trinity.sample.ui.components.press
 import com.trinity.sample.ui.theme.DangerRed
-import com.trinity.sample.ui.theme.LaneBlueOnDark
-import com.trinity.sample.ui.theme.LanePlumOnDark
+import com.trinity.sample.ui.theme.Fill
+import com.trinity.sample.ui.theme.Glass
+import com.trinity.sample.ui.theme.GlassEdge
+import com.trinity.sample.ui.theme.Ink
+import com.trinity.sample.ui.theme.RecordRed
+import com.trinity.sample.ui.theme.Smoke
 import com.trinity.sample.ui.theme.SoundAmber
-import com.trinity.sample.ui.theme.StudioBackground
-import com.trinity.sample.ui.theme.StudioStage
-import com.trinity.sample.ui.theme.StudioSurfaceBright
-import com.trinity.sample.ui.theme.StudioSurfaceHigh
-import com.trinity.sample.ui.theme.TextMuted
+import com.trinity.sample.ui.theme.StudioDock
 import com.trinity.sample.ui.theme.TextPrimary
 import com.trinity.sample.ui.theme.TextSecondary
 import com.trinity.sample.ui.viewmodel.StudioUiState
+import kotlin.math.abs
+import kotlin.math.pow
 
+/**
+ * Home. The project in the middle lights the whole screen; a swipe brings the next one. Starting a
+ * new video is always under the thumb.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ProjectsScreen(
     state: StudioUiState,
@@ -93,78 +129,58 @@ fun ProjectsScreen(
     onOpenDraft: (ProjectDraft) -> Unit,
     onDuplicateDraft: (String) -> Unit,
     onDeleteDraft: (String) -> Unit,
+    onWatch: (String) -> Unit,
+    onShare: (String) -> Unit,
     onDeleteExport: (String) -> Unit
 ) {
     // Deleting a project or a saved video cannot be undone, so it asks first.
     var deleting by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
-
-    LazyColumn(
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxSize().background(StudioBackground).safeDrawingPadding()
-    ) {
-        item(key = "start") {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BrandMark(Modifier.size(26.dp))
-                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+    var showSaved by rememberSaveable { mutableStateOf(false) }
+    val pager = rememberPagerState { state.drafts.size }
+    val shown = state.drafts.getOrNull(pager.currentPage)
+    GlowBackdrop(rememberPoster(shown?.snapshot?.clips?.firstOrNull()), fadeFrom = 0.55f)
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 24.dp, end = 16.dp, top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            BrandMark(Modifier.size(28.dp))
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium, color = TextPrimary, modifier = Modifier.weight(1f))
+            state.recentExports.firstOrNull()?.let { SavedPill(it.path) { showSaved = true } }
+        }
+        if (state.drafts.isEmpty()) FirstVideo(Modifier.weight(1f))
+        else {
+            Carousel(state.drafts, pager, Modifier.weight(1f), onOpenDraft, onDuplicateDraft) { draft ->
+                deleting = draft.title to { onDeleteDraft(draft.id) }
             }
-            Spacer(Modifier.height(20.dp))
-            NewVideoCard(state.isImporting, onImportGallery)
-            Spacer(Modifier.height(8.dp))
-            BigButton(
-                stringResource(R.string.home_record), { onStartRecord(AspectRatioPreset.PORTRAIT_9_16) },
-                Modifier.fillMaxWidth().testTag("quick_shoot_tile"), Icons.Outlined.Videocam, StudioSurfaceHigh, TextPrimary
-            )
-            if (state.drafts.isEmpty() && state.recentExports.isEmpty()) {
-                Text(
-                    stringResource(R.string.home_empty), style = MaterialTheme.typography.bodyLarge, color = TextSecondary,
-                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 40.dp)
+            PageDots(state.drafts.size, pager.currentPage)
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                BigButton(
+                    stringResource(R.string.home_new_video), onImportGallery, Modifier.fillMaxWidth().testTag("hero_new_project_button"),
+                    Icons.Rounded.Add, enabled = !state.isImporting, height = 72.dp
                 )
+                if (state.isImporting) CircularProgressIndicator(Modifier.size(32.dp), color = SoundAmber, strokeWidth = 3.dp)
+            }
+            val record = stringResource(R.string.home_record)
+            Box(
+                Modifier.size(72.dp).press { onStartRecord(AspectRatioPreset.PORTRAIT_9_16) }.background(Glass, RoundedCornerShape(26.dp))
+                    .border(1.dp, GlassEdge, RoundedCornerShape(26.dp)).semantics { contentDescription = record }.testTag("quick_shoot_tile"),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(Modifier.size(42.dp).border(3.dp, Color.White, CircleShape).padding(7.dp).background(RecordRed, CircleShape))
             }
         }
-        if (state.drafts.isNotEmpty()) {
-            item { SectionTitle(stringResource(R.string.home_projects)) }
-            items(state.drafts, key = { "project_${it.id}" }) { draft ->
-                val first = draft.snapshot.clips.firstOrNull()
-                LibraryRow(
-                    title = draft.title,
-                    detail = stringResource(
-                        R.string.project_detail,
-                        MediaUtils.formatCompactDuration(draft.snapshot.totalDurationMs),
-                        DateUtils.getRelativeTimeSpanString(
-                            draft.updatedAtMs, System.currentTimeMillis(), DateUtils.DAY_IN_MILLIS
-                        ).toString().replaceFirstChar { it.lowercase() }
-                    ),
-                    picturePath = if (first?.isFreezeFrame == true) first.freezeImagePath else first?.path,
-                    isImage = first?.isFreezeFrame == true,
-                    onClick = { onOpenDraft(draft) },
-                    onDuplicate = { onDuplicateDraft(draft.id) },
-                    onDelete = { deleting = draft.title to { onDeleteDraft(draft.id) } },
-                    modifier = Modifier.testTag("draft_card_${draft.id}")
-                )
-            }
-        }
-        if (state.recentExports.isNotEmpty()) {
-            item { SectionTitle(stringResource(R.string.home_saved_videos)) }
-            items(state.recentExports, key = { "video_${it.path}" }) { video ->
-                val name = video.shownName()
-                LibraryRow(
-                    title = name,
-                    detail = stringResource(
-                        R.string.video_detail,
-                        MediaUtils.formatCompactDuration(video.durationMs),
-                        MediaUtils.formatFileSize(video.fileSizeBytes)
-                    ),
-                    picturePath = video.path,
-                    isImage = false,
-                    onClick = null,
-                    onDuplicate = null,
-                    onDelete = { deleting = name to { onDeleteExport(video.path) } }
-                )
-            }
-        }
+        Text(
+            stringResource(R.string.home_title), style = MaterialTheme.typography.bodyMedium, color = TextSecondary, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 16.dp)
+        )
     }
 
+    if (showSaved && state.recentExports.isNotEmpty()) SavedSheet({ showSaved = false }) {
+        SavedVideos(state.recentExports, onWatch, onShare) { video, name -> deleting = name to { onDeleteExport(video.path) } }
+    }
     deleting?.let { (name, delete) ->
         AlertDialog(
             onDismissRequest = { deleting = null },
@@ -181,109 +197,197 @@ fun ProjectsScreen(
     }
 }
 
+/** A sharp picture from the start of [clip]. */
+@Composable
+internal fun rememberPoster(clip: MediaClip?): Bitmap? {
+    val path = if (clip?.isFreezeFrame == true) clip.freezeImagePath else clip?.path
+    var picture by remember { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(path) { picture = FilmstripCache.poster(path, clip?.isFreezeFrame == true) }
+    return picture
+}
+
+@Composable
+private fun SavedPill(path: String, onClick: () -> Unit) {
+    var picture by remember(path) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(path) { picture = FilmstripCache.getRepresentativeThumbnail(path) }
+    Row(
+        Modifier.press(onClick = onClick).background(Glass, CircleShape).heightIn(min = 48.dp).padding(start = 6.dp, end = 16.dp).testTag("saved_videos_button"),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(Modifier.size(36.dp).clip(CircleShape).background(Fill.Violet)) {
+            picture?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        }
+        Text(stringResource(R.string.label_export_complete), style = MaterialTheme.typography.labelLarge, color = TextPrimary, maxLines = 1)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Carousel(
+    drafts: List<ProjectDraft>, pager: PagerState, modifier: Modifier,
+    onOpen: (ProjectDraft) -> Unit, onDuplicate: (String) -> Unit, onDelete: (ProjectDraft) -> Unit
+) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val width = minOf(maxWidth * 0.68f, (maxHeight - 24.dp) * 0.62f)
+        HorizontalPager(
+            pager, Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = (maxWidth - width) / 2),
+            pageSize = PageSize.Fixed(width), pageSpacing = 14.dp, key = { drafts[it].id }
+        ) { page ->
+            val draft = drafts[page]
+            Box(
+                Modifier.fillMaxSize().padding(vertical = 12.dp).graphicsLayer {
+                    val away = abs((pager.currentPage - page) + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
+                    scaleX = 1f - 0.13f * away
+                    scaleY = 1f - 0.13f * away
+                    alpha = 1f - 0.35f * away
+                }
+            ) { ProjectPoster(draft, { onOpen(draft) }, { onDuplicate(draft.id) }, { onDelete(draft) }) }
+        }
+    }
+}
+
+/** A project as a film poster, with its timeline drawn small at the bottom. */
+@Composable
+private fun ProjectPoster(draft: ProjectDraft, onOpen: () -> Unit, onDuplicate: () -> Unit, onDelete: () -> Unit) {
+    val picture = rememberPoster(draft.snapshot.clips.firstOrNull())
+    val shape = RoundedCornerShape(32.dp)
+    var menuOpen by remember { mutableStateOf(false) }
+    Box(
+        Modifier.fillMaxSize().press(onClick = onOpen).shadow(28.dp, shape, ambientColor = Color.Black, spotColor = Color.Black).clip(shape)
+            .background(Fill.Violet).border(1.dp, GlassEdge, shape).testTag("draft_card_${draft.id}")
+    ) {
+        if (picture != null) Image(picture.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        else BrandMark(Modifier.align(Alignment.Center).size(64.dp))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.25f), 0.25f to Color.Transparent, 0.35f to Color.Transparent, 0.65f to Color.Black.copy(alpha = 0.55f), 1f to Color.Black.copy(alpha = 0.88f))))
+        Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+            GlassButton(Icons.Rounded.MoreHoriz, stringResource(R.string.cd_more_for, draft.title), { menuOpen = true }, fill = Smoke)
+            DropdownMenu(menuOpen, { menuOpen = false }) {
+                MenuItem(stringResource(R.string.tool_duplicate), Icons.Rounded.ContentCopy) {
+                    menuOpen = false
+                    onDuplicate()
+                }
+                MenuItem(stringResource(R.string.tool_delete), Icons.Rounded.DeleteOutline, DangerRed) {
+                    menuOpen = false
+                    onDelete()
+                }
+            }
+        }
+        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 18.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(draft.title, style = MaterialTheme.typography.headlineMedium, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                stringResource(
+                    R.string.project_detail, MediaUtils.formatCompactDuration(draft.snapshot.totalDurationMs),
+                    DateUtils.getRelativeTimeSpanString(draft.updatedAtMs, System.currentTimeMillis(), DateUtils.DAY_IN_MILLIS)
+                        .toString().replaceFirstChar { it.lowercase() }
+                ),
+                style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f)
+            )
+            MiniTimeline(draft.snapshot, Modifier.padding(top = 10.dp))
+            // Not a button of its own: the whole poster opens the project.
+            Row(
+                Modifier.padding(top = 12.dp).fillMaxWidth().background(Color.White, CircleShape).padding(vertical = 11.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.Edit, null, tint = Ink, modifier = Modifier.size(20.dp))
+                Text(stringResource(R.string.home_continue), style = MaterialTheme.typography.labelLarge, color = Ink, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuItem(label: String, icon: ImageVector, ink: Color = TextPrimary, onClick: () -> Unit) =
+    DropdownMenuItem(
+        text = { Text(label, style = MaterialTheme.typography.bodyLarge, color = ink) },
+        leadingIcon = { Icon(icon, null, tint = ink) }, onClick = onClick
+    )
+
+@Composable
+private fun PageDots(count: Int, current: Int) {
+    // Long rows of dots say nothing, so there are never more than seven.
+    val first = (current - 3).coerceIn(0, maxOf(0, count - 7))
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
+        if (count > 1) for (i in first until minOf(count, first + 7)) {
+            val width by animateDpAsState(if (i == current) 20.dp else 6.dp, label = "dot")
+            Box(Modifier.size(width, 6.dp).background(if (i == current) Color.White else Color.White.copy(alpha = 0.4f), CircleShape))
+        }
+    }
+}
+
+/** Before the first project: what the user is about to make, clip by clip. */
+@Composable
+private fun FirstVideo(modifier: Modifier) {
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val grow = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { grow.animateTo(1f, tween(1100)) }
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 24.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Canvas(Modifier.fillMaxWidth().widthIn(max = 420.dp).height(196.dp).scale(if (isRtl) -1f else 1f, 1f)) {
+            val lane = 52.dp.toPx()
+            val gap = 10.dp.toPx()
+            val round = CornerRadius(16.dp.toPx())
+            // Each piece slides in from the end, one lane after the other.
+            fun piece(row: Int, from: Float, to: Float, fill: Brush) {
+                val at = ((grow.value * 1.6f - row * 0.25f - from * 0.3f) / 0.8f).coerceIn(0f, 1f)
+                val ease = 1f - (1f - at).pow(3)
+                translate(left = size.width * (1f - ease) + size.width * from, top = 14.dp.toPx() + row * (lane + gap)) {
+                    drawRoundRect(fill, size = Size(size.width * (to - from), lane), cornerRadius = round, alpha = ease)
+                }
+            }
+            piece(0, 0f, 0.36f, Fill.Sky); piece(0, 0.38f, 0.72f, Fill.Sea); piece(0, 0.74f, 1f, Fill.Violet)
+            piece(1, 0.14f, 0.52f, Fill.Rose); piece(1, 0.62f, 0.9f, Fill.Rose)
+            piece(2, 0f, 0.86f, Fill.Amber)
+            val x = size.width * (0.12f + 0.45f * grow.value)
+            drawLine(Color.White, Offset(x, 7.dp.toPx()), Offset(x, size.height), 3.dp.toPx(), StrokeCap.Round)
+            drawCircle(Color.White, 8.dp.toPx(), Offset(x, 8.dp.toPx()))
+        }
+        Text(stringResource(R.string.home_first), style = MaterialTheme.typography.displayMedium, color = TextPrimary, textAlign = TextAlign.Center)
+        Text(stringResource(R.string.home_empty), style = MaterialTheme.typography.bodyLarge, color = TextSecondary, textAlign = TextAlign.Center)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SavedSheet(onClose: () -> Unit, content: @Composable () -> Unit) =
+    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = StudioDock) {
+        Column(Modifier.navigationBarsPadding()) { content() }
+    }
+
+/** Videos that are finished. A tap plays one. */
+@Composable
+fun SavedVideos(videos: List<ExportedVideoItem>, onWatch: (String) -> Unit, onShare: (String) -> Unit, onDelete: (ExportedVideoItem, String) -> Unit) {
+    SheetTitle(stringResource(R.string.home_saved_videos))
+    LazyVerticalGrid(
+        GridCells.Adaptive(150.dp), contentPadding = PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        items(videos, key = { it.path }) { video ->
+            val name = video.shownName()
+            var picture by remember(video.path) { mutableStateOf<Bitmap?>(null) }
+            LaunchedEffect(video.path) { picture = FilmstripCache.getRepresentativeThumbnail(video.path) }
+            Box(Modifier.aspectRatio(0.72f).press { onWatch(video.path) }.clip(RoundedCornerShape(22.dp)).background(Fill.Violet)) {
+                picture?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.88f))))
+                Icon(Icons.Rounded.PlayArrow, stringResource(R.string.play), tint = Color.White, modifier = Modifier.align(Alignment.Center).size(52.dp))
+                Row(Modifier.align(Alignment.TopEnd).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    GlassButton(Icons.Rounded.Share, stringResource(R.string.action_share_video), { onShare(video.path) }, fill = Smoke)
+                    GlassButton(Icons.Rounded.DeleteOutline, stringResource(R.string.tool_delete), { onDelete(video, name) }, fill = Smoke)
+                }
+                Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
+                    Text(name, style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        stringResource(R.string.video_detail, MediaUtils.formatCompactDuration(video.durationMs), MediaUtils.formatFileSize(video.fileSizeBytes)),
+                        style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.85f)
+                    )
+                }
+            }
+        }
+    }
+}
+
 /** Videos saved by the first versions were named after the time in milliseconds. */
 @Composable
 private fun ExportedVideoItem.shownName(): String =
     if (name.matches(Regex("trinity_\\d+"))) stringResource(R.string.video_unnamed) else name
-
-/** The main action. The bars are the three lanes that the user is about to fill. */
-@Composable
-private fun NewVideoCard(isBusy: Boolean, onClick: () -> Unit) {
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(StudioStage)
-            .clickable(enabled = !isBusy, role = Role.Button, onClick = onClick).testTag("hero_new_project_button")
-    ) {
-        Canvas(Modifier.fillMaxWidth().height(116.dp).scale(if (isRtl) -1f else 1f, 1f)) {
-            val lane = 26.dp.toPx()
-            val gap = 7.dp.toPx()
-            val round = CornerRadius(7.dp.toPx())
-            fun bar(row: Int, from: Float, to: Float, color: Color) = drawRoundRect(
-                color, Offset(size.width * from, gap * 2 + row * (lane + gap)), Size(size.width * (to - from), lane), round
-            )
-            bar(0, -0.05f, 0.34f, LaneBlueOnDark); bar(0, 0.355f, 0.72f, LaneBlueOnDark); bar(0, 0.735f, 1.05f, LaneBlueOnDark)
-            bar(1, 0.12f, 0.5f, LanePlumOnDark); bar(1, 0.66f, 0.92f, LanePlumOnDark)
-            bar(2, -0.05f, 0.84f, SoundAmber)
-            val x = size.width * 0.58f
-            drawLine(Color.White, Offset(x, gap), Offset(x, size.height), 2.dp.toPx())
-            drawCircle(Color.White, 6.dp.toPx(), Offset(x, gap))
-        }
-        Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.home_new_video), style = MaterialTheme.typography.headlineMedium, color = Color.White)
-                Text(stringResource(R.string.home_title), style = MaterialTheme.typography.bodyMedium, color = StudioSurfaceBright)
-            }
-            Spacer(Modifier.width(16.dp))
-            Box(Modifier.size(56.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
-                if (isBusy) CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
-                else Icon(Icons.Rounded.Add, null, tint = TextPrimary, modifier = Modifier.size(32.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleMedium, color = TextPrimary, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
-}
-
-@Composable
-private fun LibraryRow(
-    title: String,
-    detail: String,
-    picturePath: String?,
-    isImage: Boolean,
-    onClick: (() -> Unit)?,
-    onDuplicate: (() -> Unit)?,
-    onDelete: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    var picture by remember(picturePath) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(picturePath, isImage) {
-        picture = FilmstripCache.getRepresentativeThumbnail(path = picturePath, isImage = isImage)
-    }
-    var menuOpen by remember { mutableStateOf(false) }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-            .clickable(enabled = onClick != null) { onClick?.invoke() }.padding(vertical = 4.dp)
-    ) {
-        Box(
-            Modifier.size(width = 64.dp, height = 80.dp).clip(RoundedCornerShape(12.dp)).background(StudioSurfaceBright),
-            contentAlignment = Alignment.Center
-        ) {
-            picture?.let {
-                Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            } ?: Icon(StudioIcons.Clip, null, tint = TextMuted)
-        }
-        Column(Modifier.weight(1f).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(detail, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
-        }
-        Box {
-            IconButton(onClick = { menuOpen = true }) {
-                Icon(Icons.Rounded.MoreVert, stringResource(R.string.cd_more_for, title), tint = TextSecondary)
-            }
-            DropdownMenu(menuOpen, { menuOpen = false }, modifier = Modifier.background(Color.White)) {
-                if (onDuplicate != null) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.tool_duplicate)) },
-                        leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
-                        onClick = {
-                            menuOpen = false
-                            onDuplicate()
-                        }
-                    )
-                }
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.tool_delete), color = DangerRed) },
-                    leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null, tint = DangerRed) },
-                    onClick = {
-                        menuOpen = false
-                        onDelete()
-                    }
-                )
-            }
-        }
-    }
-}

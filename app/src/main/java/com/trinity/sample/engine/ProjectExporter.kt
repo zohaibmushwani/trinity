@@ -171,7 +171,8 @@ class ProjectExporter(private val context: Context, private val pcmCache: PcmCac
             val video = info.getCapabilitiesForType(mime).videoCapabilities ?: continue
             val step = maxOf(2, video.widthAlignment, video.heightAlignment)
             val plan = ExportPlan.of(project, profile.resolution.shortSide, profile.frameRate, step)
-            if (!video.isSizeSupported(plan.width, plan.height)) continue
+            // Some encoders list only wide sizes but take the same size upright, so configure has the last word.
+            if (!video.isSizeSupported(plan.width, plan.height) && !video.isSizeSupported(plan.height, plan.width)) continue
             val format = MediaFormat.createVideoFormat(mime, plan.width, plan.height)
             format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             format.setInteger(MediaFormat.KEY_BIT_RATE, video.bitrateRange.clamp(profile.videoBitRateKbps * 1000))

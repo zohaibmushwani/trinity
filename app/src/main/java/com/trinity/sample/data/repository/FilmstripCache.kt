@@ -25,7 +25,9 @@ object FilmstripCache {
     private const val MAX_FRAMES = 40
     private const val FRAME_SIDE = 128
     private val strips = LruCache<String, Strip>(12)
+    private const val POSTER_SIDE = 960
     private val thumbs = LruCache<String, Bitmap>(64)
+    private val posters = LruCache<String, Bitmap>(6)
     private val lock = Mutex()
 
     fun cached(path: String): Strip? = strips.get(path)
@@ -65,13 +67,23 @@ object FilmstripCache {
         bitmap?.also { thumbs.put(path, it) }
     }
 
-    private fun frame(retriever: MediaMetadataRetriever, atMs: Long): Bitmap? {
+    /** Sharp enough to fill most of the screen. Only a few are kept, because they are large. */
+    suspend fun poster(path: String?, isImage: Boolean = false): Bitmap? = withContext(Dispatchers.IO) {
+        if (path.isNullOrBlank()) return@withContext null
+        posters.get(path)?.let { return@withContext it }
+        var bitmap: Bitmap? = null
+        if (isImage) bitmap = runCatching { MediaImages.load(path, POSTER_SIDE) }.getOrNull()
+        else useRetriever(path) { bitmap = frame(it, 300, POSTER_SIDE) }
+        bitmap?.also { posters.put(path, it) }
+    }
+
+    private fun frame(retriever: MediaMetadataRetriever, atMs: Long, side: Int = FRAME_SIDE * 2): Bitmap? {
         val option = MediaMetadataRetriever.OPTION_CLOSEST_SYNC
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            retriever.getScaledFrameAtTime(atMs * 1000, option, FRAME_SIDE * 2, FRAME_SIDE * 2)?.let { return it }
+            retriever.getScaledFrameAtTime(atMs * 1000, option, side, side)?.let { return it }
         }
         val full = retriever.getFrameAtTime(atMs * 1000, option) ?: return null
-        val ratio = FRAME_SIDE * 2f / maxOf(full.width, full.height)
+        val ratio = side.toFloat() / maxOf(full.width, full.height)
         if (ratio >= 1f) return full
         val small = Bitmap.createScaledBitmap(
             full, (full.width * ratio).toInt().coerceAtLeast(1), (full.height * ratio).toInt().coerceAtLeast(1), true

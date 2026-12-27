@@ -10,17 +10,18 @@ import com.trinity.sample.R
 
 val Lexend = FontFamily(
     Font(R.font.lexend_regular, FontWeight.Normal),
-    Font(R.font.lexend_semibold, FontWeight.SemiBold)
+    Font(R.font.lexend_semibold, FontWeight.SemiBold),
+    Font(R.font.lexend_bold, FontWeight.Bold)
 )
 
 private fun style(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
     TextStyle(fontFamily = Lexend, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp)
 
 val TrinityTypography = Typography(
-    displayLarge = style(36, 42, FontWeight.SemiBold),
-    displayMedium = style(32, 38, FontWeight.SemiBold),
-    headlineMedium = style(24, 30, FontWeight.SemiBold),
-    titleLarge = style(20, 26, FontWeight.SemiBold),
+    displayLarge = style(44, 50, FontWeight.Bold),
+    displayMedium = style(32, 38, FontWeight.Bold),
+    headlineMedium = style(24, 30, FontWeight.Bold),
+    titleLarge = style(20, 26, FontWeight.Bold),
     titleMedium = style(16, 22, FontWeight.SemiBold),
     titleSmall = style(14, 20, FontWeight.SemiBold),
     bodyLarge = style(16, 23),

@@ -341,8 +341,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private fun editClip(id: String, change: (MediaClip) -> MediaClip): Boolean =
         edit { p -> p.copy(clips = p.clips.map { if (it.id == id) change(it) else it }) }
 
-    fun setClipSpeed(id: String, speed: Float) {
-        editClip(id) { it.copy(speed = speed.coerceIn(0.25f, 4.0f), speedCurve = SpeedCurvePreset.NONE, curveFrom = 0f, curveTo = 1f) }
+    private fun gestureOnClip(key: String, id: String, change: (MediaClip) -> MediaClip) =
+        gesture(key) { p -> p.copy(clips = p.clips.map { if (it.id == id) change(it) else it }) }
+
+    fun setClipSpeed(id: String, speed: Float) = gestureOnClip("speed:$id", id) {
+        it.copy(speed = speed.coerceIn(0.25f, 4.0f), speedCurve = SpeedCurvePreset.NONE, curveFrom = 0f, curveTo = 1f)
     }
 
     fun setClipSpeedCurve(id: String, curve: SpeedCurvePreset) {
@@ -353,8 +356,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         editClip(id) { it.copy(isMuted = !it.isMuted) }
     }
 
-    fun addOrUpdateKeyframe(clipId: String, atMs: Long, scale: Float, offsetX: Float, offsetY: Float, rotationDeg: Float, opacity: Float) {
-        editClip(clipId) { clip ->
+    fun addOrUpdateKeyframe(clipId: String, atMs: Long, scale: Float, offsetX: Float, offsetY: Float, rotationDeg: Float, opacity: Float) =
+        gestureOnClip("pin:$clipId", clipId) { clip ->
             val near = clip.keyframes.find { abs(it.timeOffsetMs - atMs) < 120L }
             val pin = KeyframeItem(
                 id = near?.id ?: UUID.randomUUID().toString(),
@@ -367,7 +370,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             )
             clip.copy(keyframes = (clip.keyframes.filterNot { it.id == pin.id } + pin).sortedBy { it.timeOffsetMs })
         }
-    }
 
     fun removeKeyframe(clipId: String, keyframeId: String) {
         editClip(clipId) { clip -> clip.copy(keyframes = clip.keyframes.filterNot { it.id == keyframeId }) }
@@ -505,10 +507,27 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** Resizes and turns a title, a sticker or an overlay. Overlays cannot turn yet. */
+    fun transformOnPicture(item: ItemRef, scale: Float, rotationDeg: Float) = gesture("transform:${item.id}") { p ->
+        val size = scale.coerceIn(0.4f, 4f)
+        when (item.kind) {
+            ItemKind.TEXT -> p.copy(textOverlays = p.textOverlays.map {
+                if (it.id == item.id) it.copy(scale = size, rotationDeg = rotationDeg) else it
+            })
+            ItemKind.STICKER -> p.copy(stickers = p.stickers.map {
+                if (it.id == item.id) it.copy(scale = size, rotationDeg = rotationDeg) else it
+            })
+            ItemKind.VIDEO_OVERLAY -> p.copy(pipOverlays = p.pipOverlays.map {
+                if (it.id == item.id) it.copy(scale = scale.coerceIn(0.1f, 1f)) else it
+            })
+            else -> p
+        }
+    }
+
     // --- Sound ---
 
-    /** Adds the picked file to the library and to the project. */
-    fun importAudioUri(uri: Uri) {
+    /** Adds the picked file to the library and to the project, and then calls [onAdded]. */
+    fun importAudioUri(uri: Uri, onAdded: () -> Unit = {}) {
         viewModelScope.launch {
             val track = MediaUtils.copyPickedAudio(getApplication(), uri)
             if (track == null) {
@@ -517,6 +536,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             }
             _uiState.update { it.copy(musicLibrary = it.musicLibrary + track) }
             addMusic(track)
+            onAdded()
         }
     }
 

@@ -30,7 +30,7 @@ class PcmCache(context: Context) {
     suspend fun pcm(mediaPath: String): String? = withContext(Dispatchers.IO) {
         val media = File(mediaPath)
         if (!media.exists()) return@withContext null
-        val key = "v2_${mediaPath.hashCode().toUInt().toString(16)}_${media.length()}_${media.lastModified()}"
+        val key = "v3_${mediaPath.hashCode().toUInt().toString(16)}_${media.length()}_${media.lastModified()}"
         val out = File(dir, "$key.pcm")
         // One at a time: phones have few decoders and the video needs them too.
         lock.withLock {
@@ -94,6 +94,7 @@ class PcmCache(context: Context) {
             extractor.setDataSource(path)
             val track = extractor.findTrack("audio/") ?: return
             extractor.selectTrack(track)
+            val firstSampleUs = extractor.sampleTime
             val format = extractor.getTrackFormat(track)
             if (format.containsKey(ENCODER_DELAY) && format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
                 val delay = SoundDelay.fileDelay(format.getInteger(ENCODER_DELAY), format.getInteger(MediaFormat.KEY_SAMPLE_RATE))
@@ -121,8 +122,10 @@ class PcmCache(context: Context) {
                             actual.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT
                         converter = Resampler(actual.getInteger(MediaFormat.KEY_SAMPLE_RATE), channels)
                         resampler = converter
-                        // Sound that starts later than the picture must stay later.
-                        val silent = (info.presentationTimeUs.coerceIn(0, 10_000_000) * SoundMixer.SAMPLE_RATE / 1_000_000).toInt()
+                        // Sound that starts later than the picture must stay later. Older phones add the
+                        // delay of the encoder, already cut off here, to the time of the first buffer.
+                        val startUs = minOf(info.presentationTimeUs, firstSampleUs)
+                        val silent = (startUs.coerceIn(0, 10_000_000) * SoundMixer.SAMPLE_RATE / 1_000_000).toInt()
                         out.write(ByteArray(silent * SoundMixer.CHANNELS * 2))
                     }
                     val buffer = codec.getOutputBuffer(index)!!

@@ -7,19 +7,24 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -42,30 +47,23 @@ import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.outlined.AspectRatio
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.EmojiEmotions
-import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.PictureInPicture
-import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.outlined.SwapHoriz
-import androidx.compose.material.icons.outlined.Title
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Timeline
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Title
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -77,7 +75,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -86,7 +86,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -94,7 +98,11 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -102,6 +110,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.trinity.sample.R
 import com.trinity.sample.data.model.EditorSnapshot
+import com.trinity.sample.data.model.FilterPreset
 import com.trinity.sample.data.model.MediaClip
 import com.trinity.sample.data.repository.FilmstripCache
 import com.trinity.sample.data.repository.MediaUtils
@@ -112,43 +121,47 @@ import com.trinity.sample.engine.ExportPlan
 import com.trinity.sample.engine.LookPreview
 import com.trinity.sample.ui.components.BigButton
 import com.trinity.sample.ui.components.BrandMark
+import com.trinity.sample.ui.components.GlassButton
+import com.trinity.sample.ui.components.GlowBackdrop
 import com.trinity.sample.ui.components.Lane
 import com.trinity.sample.ui.components.PictureTouchLayer
 import com.trinity.sample.ui.components.PlayerSurface
 import com.trinity.sample.ui.components.StudioIcons
+import com.trinity.sample.ui.components.Tabs
 import com.trinity.sample.ui.components.Timeline
 import com.trinity.sample.ui.components.TimelineActions
 import com.trinity.sample.ui.components.TimelineState
+import com.trinity.sample.ui.components.ToolTile
 import com.trinity.sample.ui.components.lanesOf
+import com.trinity.sample.ui.components.press
 import com.trinity.sample.ui.components.timelineHeight
 import com.trinity.sample.ui.theme.DangerRed
-import com.trinity.sample.ui.theme.StudioBackground
-import com.trinity.sample.ui.theme.StudioHairline
-import com.trinity.sample.ui.theme.StudioOutline
-import com.trinity.sample.ui.theme.StudioStage
-import com.trinity.sample.ui.theme.StudioSurfaceBright
-import com.trinity.sample.ui.theme.StudioSurfaceHigh
+import com.trinity.sample.ui.theme.Fill
+import com.trinity.sample.ui.theme.Glass
+import com.trinity.sample.ui.theme.GlassEdge
+import com.trinity.sample.ui.theme.Ink
+import com.trinity.sample.ui.theme.SoundAmber
+import com.trinity.sample.ui.theme.StudioDock
+import com.trinity.sample.ui.theme.TextMuted
 import com.trinity.sample.ui.theme.TextPrimary
 import com.trinity.sample.ui.theme.TextSecondary
-import com.trinity.sample.ui.theme.VideoBlue
 import com.trinity.sample.ui.viewmodel.StudioUiState
 import com.trinity.sample.ui.viewmodel.StudioViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
-/** Tools that open in place of the timeline. */
-enum class EditorPanel(@StringRes val title: Int) {
-    TEXT(R.string.tool_text),
+/** [tabs] stand in place of the title, which leaves more room for the tool itself. */
+enum class EditorPanel(@StringRes val title: Int, val needsItem: Boolean = false, val tabs: List<Int> = emptyList()) {
+    TEXT(R.string.tool_text, tabs = listOf(R.string.text_title, R.string.text_caption)),
     SOUND(R.string.tool_sound),
-    SHAPE(R.string.tool_shape),
+    LOOK(R.string.tool_look, tabs = listOf(R.string.tool_filters, R.string.tool_adjust, R.string.tool_effects)),
     MORE(R.string.tool_more),
-    FILTERS(R.string.tool_filters),
-    ADJUST(R.string.tool_adjust),
-    EFFECTS(R.string.tool_effects),
-    OVERLAYS(R.string.tool_overlays),
-    SPEED(R.string.tool_speed),
-    ANIMATE(R.string.tool_animate),
-    LOOK(R.string.tool_look),
-    VOLUME(R.string.tool_volume),
-    CLIP_MORE(R.string.tool_more)
+    SHAPE(R.string.tool_shape),
+    STICKERS(R.string.tool_stickers),
+    SPEED(R.string.tool_speed, needsItem = true),
+    ANIMATE(R.string.tool_animate, needsItem = true),
+    OVERLAY(R.string.tool_change, needsItem = true),
+    VOLUME(R.string.tool_volume, needsItem = true)
 }
 
 @Composable
@@ -194,9 +207,16 @@ fun EditorScreen(
     }
     val actions = timeline.actions
 
-    // A tool for a selected item closes when that item is no longer selected.
+    // A tool for one item closes when another item, or nothing, is selected.
+    var panelItem by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(state.selection) {
-        if (panel in listOf(EditorPanel.SPEED, EditorPanel.ANIMATE, EditorPanel.LOOK, EditorPanel.VOLUME, EditorPanel.CLIP_MORE)) panel = null
+        if (panel?.needsItem == true && state.selection?.id != panelItem) panel = null
+    }
+    val clipNow by remember(state.project) { derivedStateOf { TimelineEditor.clipAt(state.project, position.value) } }
+    var picture by remember { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(clipNow?.id) {
+        val clip = clipNow ?: return@LaunchedEffect
+        picture = FilmstripCache.poster(if (clip.isFreezeFrame) clip.freezeImagePath else clip.path, clip.isFreezeFrame) ?: picture
     }
     BackHandler {
         when {
@@ -211,6 +231,7 @@ fun EditorScreen(
             state = state,
             position = position,
             isPlaying = isPlaying,
+            picture = picture,
             panel = panel,
             onOpenPanel = { panel = it },
             onBack = onBack,
@@ -224,7 +245,9 @@ fun EditorScreen(
             onUndo = viewModel::undo,
             onRedo = viewModel::redo,
             onTool = { tool ->
-                val selected = state.selection
+                // A tool for a clip works on the clip that is on screen, so nothing has to be selected first.
+                val selected = state.selection ?: clipNow?.takeIf { tool.isForClip }?.let { ItemRef(ItemKind.CLIP, it.id) }
+                if (selected != state.selection && tool != Tool.SPLIT) viewModel.select(selected)
                 when (tool) {
                     Tool.ADD_CLIP -> addClip.launch(videoOnly)
                     Tool.SPLIT -> viewModel.split()
@@ -234,14 +257,26 @@ fun EditorScreen(
                     Tool.MUTE -> selected?.let { viewModel.toggleClipMuted(it.id) }
                     Tool.REPLACE -> replaceClip.launch(videoOnly)
                     Tool.EARLIER, Tool.LATER -> selected?.let { viewModel.moveClip(it.id, if (tool == Tool.EARLIER) -1 else 1) }
-                    else -> panel = tool.panel
+                    else -> {
+                        panelItem = selected?.id
+                        panel = tool.panel
+                    }
                 }
             },
             preview = {
                 PlayerSurface(player, Modifier.fillMaxSize())
                 PictureTouchLayer(
-                    state.project, state.selection, { position.value }, viewModel::select, viewModel::moveOnPicture, viewModel::endGesture
+                    state.project, state.selection, { position.value }, viewModel::select,
+                    onTapPicture = {
+                        if (state.selection != null) viewModel.select(null) else if (isPlaying) player.pause() else player.play()
+                    },
+                    onSwipe = if (panel != EditorPanel.LOOK) null else { step ->
+                        val at = state.filters.indexOfFirst { it.id == state.selectedFilterId }
+                        state.filters.getOrNull(at + step)?.let { viewModel.selectFilter(it.id) }
+                    },
+                    viewModel::moveOnPicture, viewModel::transformOnPicture, viewModel::endGesture
                 )
+                if (panel == EditorPanel.LOOK) FilterName(state.selectedFilter)
                 previewError?.let {
                     Text(
                         stringResource(R.string.preview_failed, it), color = Color.White, textAlign = TextAlign.Center,
@@ -252,48 +287,64 @@ fun EditorScreen(
             timeline = { modifier ->
                 Timeline(state.project, state.selection, { position.value }, timeline, actions, viewModel::soundLevels, modifier)
             },
-            panelContent = { EditorPanelContent(it, state, viewModel, position, onOpenMusicPicker) { tool -> panel = tool } }
+            panelContent = { open, tab -> EditorPanelContent(open, tab, state, viewModel, position, picture, onOpenMusicPicker) { tool -> panel = tool } }
         )
     }
 }
 
-/** What the buttons in the bottom bar and the "More" lists do. */
-enum class Tool(@StringRes val label: Int, val icon: ImageVector, val panel: EditorPanel? = null) {
-    ADD_CLIP(R.string.tool_add_clip, Icons.Rounded.Add),
-    TEXT(R.string.tool_text, Icons.Outlined.Title, EditorPanel.TEXT),
-    SOUND(R.string.tool_sound, Icons.Outlined.MusicNote, EditorPanel.SOUND),
-    SHAPE(R.string.tool_shape, Icons.Outlined.AspectRatio, EditorPanel.SHAPE),
-    MORE(R.string.tool_more, Icons.Rounded.MoreHoriz, EditorPanel.MORE),
-    FILTERS(R.string.tool_filters, Icons.Outlined.Palette, EditorPanel.FILTERS),
-    ADJUST(R.string.tool_adjust, Icons.Outlined.Tune, EditorPanel.ADJUST),
-    EFFECTS(R.string.tool_effects, Icons.Rounded.AutoAwesome, EditorPanel.EFFECTS),
-    OVERLAYS(R.string.tool_overlays, Icons.Outlined.EmojiEmotions, EditorPanel.OVERLAYS),
-    SPLIT(R.string.tool_split, StudioIcons.Split),
-    SPEED(R.string.tool_speed, Icons.Outlined.Speed, EditorPanel.SPEED),
-    ANIMATE(R.string.tool_animate, StudioIcons.Animate, EditorPanel.ANIMATE),
-    LOOK(R.string.tool_look, Icons.Outlined.PictureInPicture, EditorPanel.LOOK),
-    VOLUME(R.string.tool_volume, Icons.AutoMirrored.Rounded.VolumeUp, EditorPanel.VOLUME),
-    DUPLICATE(R.string.tool_duplicate, Icons.Outlined.ContentCopy),
-    DELETE(R.string.tool_delete, Icons.Outlined.DeleteOutline),
-    CLIP_MORE(R.string.tool_more, Icons.Rounded.MoreHoriz, EditorPanel.CLIP_MORE),
-    MUTE(R.string.tool_mute, Icons.AutoMirrored.Rounded.VolumeOff),
-    FREEZE(R.string.tool_freeze, Icons.Rounded.AcUnit),
-    REPLACE(R.string.tool_replace, Icons.Outlined.SwapHoriz),
-    EARLIER(R.string.tool_earlier, Icons.AutoMirrored.Rounded.ArrowBack),
-    LATER(R.string.tool_later, Icons.AutoMirrored.Rounded.ArrowForward)
+/** The name of a filter, large on the picture for a moment after a swipe or a tap. */
+@Composable
+private fun FilterName(filter: FilterPreset?) {
+    var isShown by remember { mutableStateOf(false) }
+    val first = remember { filter?.id }
+    LaunchedEffect(filter?.id) {
+        if (filter?.id == first && !isShown) return@LaunchedEffect
+        isShown = true
+        delay(900L)
+        isShown = false
+    }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        AnimatedVisibility(isShown, enter = fadeIn(), exit = fadeOut()) {
+            Text(
+                filterLabel(filter), color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.clearAndSetSemantics { },
+                style = MaterialTheme.typography.headlineMedium.copy(shadow = Shadow(Color.Black, Offset(0f, 2f), 16f))
+            )
+        }
+    }
+}
+
+/** What the tools under the timeline and in "More" do. */
+enum class Tool(
+    @StringRes val label: Int, val icon: ImageVector, val fill: Brush, val panel: EditorPanel? = null, val isForClip: Boolean = false
+) {
+    ADD_CLIP(R.string.tool_add_clip, Icons.Rounded.Add, Fill.Sky),
+    SPLIT(R.string.tool_split, StudioIcons.Split, Fill.Sky, isForClip = true),
+    SPEED(R.string.tool_speed, Icons.Rounded.Speed, Fill.Sea, EditorPanel.SPEED, isForClip = true),
+    LOOK(R.string.tool_look, StudioIcons.Look, Fill.Violet, EditorPanel.LOOK),
+    TEXT(R.string.tool_text, Icons.Rounded.Title, Fill.Rose, EditorPanel.TEXT),
+    SOUND(R.string.tool_sound, Icons.Rounded.MusicNote, Fill.Amber, EditorPanel.SOUND),
+    MORE(R.string.tool_more, Icons.Rounded.MoreHoriz, Fill.Slate, EditorPanel.MORE),
+    ANIMATE(R.string.tool_animate, StudioIcons.Animate, Fill.Violet, EditorPanel.ANIMATE, isForClip = true),
+    OVERLAY(R.string.tool_change, Icons.Rounded.Tune, Fill.Violet, EditorPanel.OVERLAY),
+    VOLUME(R.string.tool_volume, Icons.AutoMirrored.Rounded.VolumeUp, Fill.Amber, EditorPanel.VOLUME),
+    DUPLICATE(R.string.tool_duplicate, Icons.Rounded.ContentCopy, Fill.Sea, isForClip = true),
+    DELETE(R.string.tool_delete, Icons.Rounded.DeleteOutline, Fill.Coral, isForClip = true),
+    STICKERS(R.string.tool_stickers, Icons.Rounded.EmojiEmotions, Fill.Rose, EditorPanel.STICKERS),
+    SHAPE(R.string.tool_shape, Icons.Rounded.AspectRatio, Fill.Sky, EditorPanel.SHAPE),
+    MUTE(R.string.tool_mute, Icons.AutoMirrored.Rounded.VolumeOff, Fill.Amber, isForClip = true),
+    FREEZE(R.string.tool_freeze, Icons.Rounded.AcUnit, Fill.Sky, isForClip = true),
+    REPLACE(R.string.tool_replace, Icons.Rounded.SwapHoriz, Fill.Sea, isForClip = true),
+    EARLIER(R.string.tool_earlier, Icons.AutoMirrored.Rounded.ArrowBack, Fill.Slate, isForClip = true),
+    LATER(R.string.tool_later, Icons.AutoMirrored.Rounded.ArrowForward, Fill.Slate, isForClip = true)
 }
 
 private fun toolsFor(selection: ItemRef?): List<Tool> = when (selection?.kind) {
-    null -> listOf(Tool.ADD_CLIP, Tool.TEXT, Tool.SOUND, Tool.SHAPE, Tool.MORE)
-    ItemKind.CLIP -> listOf(Tool.SPLIT, Tool.SPEED, Tool.ANIMATE, Tool.DELETE, Tool.CLIP_MORE)
+    null -> listOf(Tool.SPLIT, Tool.SPEED, Tool.LOOK, Tool.TEXT, Tool.SOUND, Tool.MORE)
+    ItemKind.CLIP -> listOf(Tool.SPLIT, Tool.SPEED, Tool.ANIMATE, Tool.DELETE, Tool.MORE)
     ItemKind.SOUND -> listOf(Tool.SPLIT, Tool.VOLUME, Tool.DUPLICATE, Tool.DELETE)
-    ItemKind.VIDEO_OVERLAY -> listOf(Tool.SPLIT, Tool.LOOK, Tool.DUPLICATE, Tool.DELETE)
+    ItemKind.VIDEO_OVERLAY -> listOf(Tool.SPLIT, Tool.OVERLAY, Tool.DUPLICATE, Tool.DELETE)
     else -> listOf(Tool.SPLIT, Tool.DUPLICATE, Tool.DELETE)
 }
-
-private fun moreTools(panel: EditorPanel): List<Tool> =
-    if (panel == EditorPanel.MORE) listOf(Tool.OVERLAYS, Tool.FILTERS, Tool.ADJUST, Tool.EFFECTS)
-    else listOf(Tool.DUPLICATE, Tool.MUTE, Tool.FREEZE, Tool.REPLACE, Tool.EARLIER, Tool.LATER)
 
 /** The screen without the player, so that it can be drawn in tests. */
 @Composable
@@ -301,6 +352,7 @@ fun EditorLayout(
     state: StudioUiState,
     position: State<Long>,
     isPlaying: Boolean,
+    picture: Bitmap?,
     panel: EditorPanel?,
     onOpenPanel: (EditorPanel?) -> Unit,
     onBack: () -> Unit,
@@ -312,28 +364,35 @@ fun EditorLayout(
     onTool: (Tool) -> Unit,
     preview: @Composable () -> Unit,
     timeline: @Composable (Modifier) -> Unit,
-    panelContent: @Composable (EditorPanel) -> Unit
+    panelContent: @Composable (EditorPanel, Int) -> Unit
 ) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(StudioBackground).safeDrawingPadding()) {
-        val rows = remember(state.project) { lanesOf(state.project).sumOf { it.rows.size } }
+    GlowBackdrop(picture, fadeFrom = 0.5f)
+    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+        val lanes = remember(state.project) { lanesOf(state.project) }
+        val least = remember { timelineHeight(lanesOf(EditorSnapshot())) }
         // The picture always keeps a good part of the screen; extra rows scroll.
-        val lower = timelineHeight(rows).coerceIn(timelineHeight(3), maxOf(timelineHeight(3), maxHeight * 0.42f))
+        val lower = timelineHeight(lanes).coerceIn(least, maxOf(least, maxHeight * 0.42f))
         Column(Modifier.fillMaxSize()) {
             TopBar(state.projectTitle, canSave = state.clips.isNotEmpty(), onBack, onSave, onRename)
-            Box(Modifier.fillMaxWidth().weight(1f).background(StudioStage), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
                 if (state.clips.isEmpty()) {
                     EmptyProject { onTool(Tool.ADD_CLIP) }
                 } else {
-                    Box(Modifier.aspectRatio(ExportPlan.aspect(state.project), matchHeightConstraintsFirst = true)) { preview() }
+                    val shape = RoundedCornerShape(20.dp)
+                    Box(
+                        Modifier.aspectRatio(ExportPlan.aspect(state.project), matchHeightConstraintsFirst = true)
+                            .shadow(24.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+                            .background(Color.Black, shape).clip(shape).border(1.dp, GlassEdge, shape)
+                    ) { preview() }
                 }
-                if (state.isImporting) CircularProgressIndicator()
+                if (state.isImporting) CircularProgressIndicator(color = SoundAmber)
             }
             Transport(state, position, isPlaying, onPlayPause, onUndo, onRedo)
             AnimatedContent(
                 targetState = panel,
                 transitionSpec = {
                     val up = initialState == null
-                    (slideInVertically(tween(220)) { if (up) it / 3 else 0 } + fadeIn(tween(180))) togetherWith fadeOut(tween(120))
+                    (slideInVertically(spring(stiffness = 420f)) { if (up) it / 2 else 0 } + fadeIn(tween(180))) togetherWith fadeOut(tween(120))
                 },
                 label = "tools"
             ) { open ->
@@ -343,40 +402,42 @@ fun EditorLayout(
                         ToolBar(toolsFor(state.selection), onTool)
                     }
                 } else {
-                    PanelSheet(open, state, Modifier.fillMaxWidth().height(lower + ToolBarHeight), onOpenPanel, onTool, panelContent)
+                    PanelSheet(open, state, position, Modifier.fillMaxWidth().height(lower + ToolBarHeight), onOpenPanel, onTool, panelContent)
                 }
             }
         }
     }
 }
 
-private val ToolBarHeight = 72.dp
+private val ToolBarHeight = 92.dp
 
 @Composable
 private fun PanelSheet(
-    panel: EditorPanel, state: StudioUiState, modifier: Modifier, onOpenPanel: (EditorPanel?) -> Unit, onTool: (Tool) -> Unit,
-    content: @Composable (EditorPanel) -> Unit
+    panel: EditorPanel, state: StudioUiState, position: State<Long>, modifier: Modifier, onOpenPanel: (EditorPanel?) -> Unit, onTool: (Tool) -> Unit,
+    content: @Composable (EditorPanel, Int) -> Unit
 ) {
-    Column(modifier.background(StudioBackground)) {
-        HorizontalDivider(color = StudioHairline)
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(panel.title), style = MaterialTheme.typography.titleLarge, color = TextPrimary, modifier = Modifier.weight(1f))
-            Box(
-                Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { onOpenPanel(null) }.testTag("panel_done"),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(Modifier.size(36.dp).background(TextPrimary, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Check, stringResource(R.string.action_done), tint = Color.White, modifier = Modifier.size(22.dp))
+    var tab by rememberSaveable(panel) { mutableIntStateOf(0) }
+    Column(
+        modifier.padding(horizontal = 8.dp).background(StudioDock.copy(alpha = 0.94f), RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+            .border(1.dp, Brush.verticalGradient(listOf(GlassEdge, Color.Transparent)), RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+    ) {
+        Row(Modifier.fillMaxWidth().padding(start = if (panel.tabs.isEmpty()) 20.dp else 10.dp, end = 10.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (panel.tabs.isEmpty()) {
+                Text(stringResource(panel.title), style = MaterialTheme.typography.titleLarge, color = TextPrimary, modifier = Modifier.weight(1f))
+            } else Tabs(panel.tabs.map { stringResource(it) }, tab, { tab = it }, Modifier.weight(1f).padding(end = 8.dp))
+            Box(Modifier.size(48.dp).press { onOpenPanel(null) }.testTag("panel_done"), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(40.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Check, stringResource(R.string.action_done), tint = Ink, modifier = Modifier.size(24.dp))
                 }
             }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            if (panel == EditorPanel.MORE || panel == EditorPanel.CLIP_MORE) {
-                MoreTools(moreTools(panel), state) { tool ->
+            if (panel == EditorPanel.MORE) {
+                MoreTools(state, position) { tool ->
                     if (tool.panel == null) onOpenPanel(null)
                     onTool(tool)
                 }
-            } else content(panel)
+            } else content(panel, tab)
         }
     }
 }
@@ -384,26 +445,16 @@ private fun PanelSheet(
 @Composable
 private fun TopBar(title: String, canSave: Boolean, onBack: () -> Unit, onSave: () -> Unit, onRename: (String) -> Unit) {
     var renaming by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack, modifier = Modifier.testTag("editor_back_button")) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.cd_back), tint = TextPrimary)
-        }
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        GlassButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.cd_back), onBack, Modifier.testTag("editor_back_button"))
         Box(
             Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp))
-                .clickable(onClickLabel = stringResource(R.string.rename_project)) { renaming = true }.padding(horizontal = 4.dp),
+                .clickable(onClickLabel = stringResource(R.string.rename_project)) { renaming = true }.padding(horizontal = 12.dp),
             contentAlignment = Alignment.CenterStart
         ) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Button(
-            onClick = onSave,
-            enabled = canSave,
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = TextPrimary, contentColor = Color.White),
-            modifier = Modifier.padding(4.dp).heightIn(min = 48.dp).testTag("editor_export_button")
-        ) {
-            Text(stringResource(R.string.save_video), style = MaterialTheme.typography.labelLarge)
-        }
+        BigButton(stringResource(R.string.save), onSave, Modifier.testTag("editor_export_button"), enabled = canSave, height = 48.dp)
     }
     if (renaming) {
         var name by remember { mutableStateOf(title) }
@@ -426,9 +477,9 @@ private fun TopBar(title: String, canSave: Boolean, onBack: () -> Unit, onSave: 
 
 @Composable
 private fun EmptyProject(onAdd: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(24.dp)) {
-        BrandMark(Modifier.size(64.dp), onDark = true)
-        Text(stringResource(R.string.empty_project), style = MaterialTheme.typography.titleLarge, color = Color.White, textAlign = TextAlign.Center)
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(16.dp)) {
+        BrandMark(Modifier.size(72.dp))
+        Text(stringResource(R.string.empty_project), style = MaterialTheme.typography.headlineMedium, color = Color.White, textAlign = TextAlign.Center)
         BigButton(stringResource(R.string.tool_add_clip), onAdd, icon = Icons.Rounded.Add)
     }
 }
@@ -437,22 +488,23 @@ private fun EmptyProject(onAdd: () -> Unit) {
 private fun Transport(
     state: StudioUiState, position: State<Long>, isPlaying: Boolean, onPlayPause: () -> Unit, onUndo: () -> Unit, onRedo: () -> Unit
 ) {
-    Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(68.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f)) {
             HistoryButton(Icons.AutoMirrored.Rounded.Undo, stringResource(R.string.undo), state.canUndo, onUndo, "undo_button")
             HistoryButton(Icons.AutoMirrored.Rounded.Redo, stringResource(R.string.redo), state.canRedo, onRedo, "redo_button")
         }
+        val canPlay = state.clips.isNotEmpty()
         Box(
-            Modifier.size(48.dp).clip(CircleShape).background(if (state.clips.isEmpty()) StudioSurfaceBright else VideoBlue)
-                .clickable(enabled = state.clips.isNotEmpty(), role = Role.Button, onClick = onPlayPause).testTag("play_button"),
+            Modifier.size(56.dp).press(canPlay, onPlayPause).shadow(if (canPlay) 10.dp else 0.dp, CircleShape)
+                .background(if (canPlay) Color.White else Glass, CircleShape).testTag("play_button"),
             contentAlignment = Alignment.Center
         ) {
             Crossfade(isPlaying, animationSpec = tween(150), label = "play") { playing -> Icon(
-                if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                stringResource(if (isPlaying) R.string.pause else R.string.play), tint = Color.White, modifier = Modifier.size(28.dp)
+                if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, stringResource(if (isPlaying) R.string.pause else R.string.play),
+                tint = if (canPlay) Ink else TextMuted, modifier = Modifier.size(34.dp)
             ) }
         }
-        PlayTime(position, state.totalDurationMs, Modifier.weight(1f).padding(end = 8.dp))
+        PlayTime(position, state.totalDurationMs, Modifier.weight(1f).padding(end = 4.dp))
     }
 }
 
@@ -460,10 +512,14 @@ private fun Transport(
 @Composable
 private fun PlayTime(position: State<Long>, totalMs: Long, modifier: Modifier) {
     val now = MediaUtils.formatCompactDuration(position.value)
+    val words = stringResource(R.string.time_of_total, now, MediaUtils.formatCompactDuration(totalMs))
     Text(
-        stringResource(R.string.time_of_total, now, MediaUtils.formatCompactDuration(totalMs)),
+        buildAnnotatedString {
+            append(words)
+            addStyle(SpanStyle(color = TextPrimary, fontWeight = FontWeight.SemiBold), 0, now.length.coerceAtMost(words.length))
+        },
         // The time now stays before the total in right-to-left languages too.
-        style = MaterialTheme.typography.labelMedium.copy(textDirection = TextDirection.Ltr),
+        style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
         color = TextSecondary, textAlign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) TextAlign.Left else TextAlign.Right,
         maxLines = 1, modifier = modifier
     )
@@ -472,7 +528,7 @@ private fun PlayTime(position: State<Long>, totalMs: Long, modifier: Modifier) {
 @Composable
 private fun HistoryButton(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit, tag: String) {
     IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.testTag(tag)) {
-        Icon(icon, label, tint = if (enabled) TextPrimary else StudioOutline)
+        Icon(icon, label, tint = if (enabled) TextPrimary else Color.White.copy(alpha = 0.3f), modifier = Modifier.size(28.dp))
     }
 }
 
@@ -480,72 +536,66 @@ private fun HistoryButton(icon: ImageVector, label: String, enabled: Boolean, on
 private fun ToolBar(tools: List<Tool>, onTool: (Tool) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth().height(ToolBarHeight)) {
         // Large text gets room by scrolling sideways instead of being cut.
-        val least = maxWidth / tools.size
-        Row(Modifier.fillMaxSize().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-            tools.forEach { tool -> ToolButton(tool.icon, tool, stringResource(tool.label), Modifier.widthIn(min = least), onTool) }
-        }
-    }
-}
-
-@Composable
-private fun ToolButton(icon: ImageVector, tool: Tool, label: String, modifier: Modifier, onTool: (Tool) -> Unit) {
-    val tint = if (tool == Tool.DELETE) DangerRed else TextPrimary
-    Column(
-        modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { onTool(tool) }
-            .padding(horizontal = 4.dp, vertical = 6.dp).testTag("tool_${tool.name.lowercase()}"),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(24.dp))
-        Spacer(Modifier.height(4.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, color = tint, maxLines = 2, textAlign = TextAlign.Center)
-    }
-}
-
-@Composable
-private fun MoreTools(tools: List<Tool>, state: StudioUiState, onTool: (Tool) -> Unit) {
-    val index = state.clips.indexOfFirst { it.id == state.selection?.id }
-    val usable = tools.filter { (it != Tool.EARLIER || index > 0) && (it != Tool.LATER || index in 0 until state.clips.lastIndex) }
-    usable.chunked(3).forEach { row ->
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            row.forEach { tool ->
-                val isMuted = tool == Tool.MUTE && state.clips.getOrNull(index)?.isMuted == true
-                ToolButton(
-                    if (isMuted) Icons.AutoMirrored.Rounded.VolumeUp else tool.icon, tool,
-                    stringResource(if (isMuted) R.string.tool_unmute else tool.label),
-                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(StudioSurfaceHigh).heightIn(min = 76.dp), onTool
-                )
+        val least = (maxWidth - 16.dp) / tools.size
+        Row(
+            Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            tools.forEach { tool ->
+                ToolTile(tool.icon, stringResource(tool.label), tool.fill, { onTool(tool) }, Modifier.widthIn(min = least).testTag("tool_${tool.name.lowercase()}"))
             }
-            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
         }
+    }
+}
+
+/** Everything that does not fit under the timeline, in two groups: for the clip on screen, and for the whole video. */
+@Composable
+private fun MoreTools(state: StudioUiState, position: State<Long>, onTool: (Tool) -> Unit) {
+    val clip = state.selection?.takeIf { it.kind == ItemKind.CLIP }?.id ?: TimelineEditor.clipAt(state.project, position.value)?.id
+    val index = state.clips.indexOfFirst { it.id == clip }
+    val forClip = listOf(Tool.ANIMATE, Tool.MUTE, Tool.FREEZE, Tool.REPLACE, Tool.DUPLICATE, Tool.DELETE, Tool.EARLIER, Tool.LATER)
+        .filter { (it != Tool.EARLIER || index > 0) && (it != Tool.LATER || index in 0 until state.clips.lastIndex) }
+    ToolGroup(R.string.more_for_video, listOf(Tool.STICKERS, Tool.SHAPE, Tool.ADD_CLIP), false, onTool)
+    if (state.clips.isNotEmpty()) ToolGroup(R.string.more_for_clip, forClip, state.clips.getOrNull(index)?.isMuted == true, onTool)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ToolGroup(@StringRes title: Int, tools: List<Tool>, isMuted: Boolean, onTool: (Tool) -> Unit) {
+    Text(
+        stringResource(title), style = MaterialTheme.typography.labelLarge, color = TextSecondary,
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 4.dp)
+    )
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp), maxItemsInEachRow = 4) {
+        tools.forEach { tool ->
+            val unmutes = tool == Tool.MUTE && isMuted
+            ToolTile(
+                if (unmutes) Icons.AutoMirrored.Rounded.VolumeUp else tool.icon, stringResource(if (unmutes) R.string.tool_unmute else tool.label),
+                tool.fill, { onTool(tool) }, Modifier.weight(1f).testTag("more_${tool.name.lowercase()}")
+            )
+        }
+        repeat((4 - tools.size % 4) % 4) { Spacer(Modifier.weight(1f)) }
     }
 }
 
 @Composable
 private fun EditorPanelContent(
-    panel: EditorPanel, state: StudioUiState, viewModel: StudioViewModel, position: State<Long>,
+    panel: EditorPanel, tab: Int, state: StudioUiState, viewModel: StudioViewModel, position: State<Long>, frame: Bitmap?,
     onOpenMusicPicker: () -> Unit, onOpenPanel: (EditorPanel?) -> Unit
 ) {
     val project = state.project
     val selected = state.selection
     val clip: MediaClip? = project.clips.find { it.id == selected?.id }
-    // The filters and effects are shown on the clip that is on screen when the panel opens.
+    // Choices are shown on the clip that is on screen.
     val assets = LocalContext.current.assets
-    var frame by remember { mutableStateOf<Bitmap?>(null) }
-    if (panel == EditorPanel.FILTERS || panel == EditorPanel.EFFECTS) {
-        LaunchedEffect(Unit) {
-            val shown = TimelineEditor.clipAt(project, position.value) ?: return@LaunchedEffect
-            frame = FilmstripCache.getRepresentativeThumbnail(
-                if (shown.isFreezeFrame) shown.freezeImagePath else shown.path, isImage = shown.isFreezeFrame
-            )
-        }
-    }
     when (panel) {
         EditorPanel.TEXT -> TextAndCaptionsPanel(
             onAddText = { text, style, color ->
                 viewModel.addTextOverlay(text, style, color)
                 onOpenPanel(null)
             },
+            isCaption = tab == 1,
+            frame = frame,
             onAddCaption = viewModel::addCaption,
             onShowMessage = viewModel::showToast
         )
@@ -567,36 +617,40 @@ private fun EditorPanelContent(
         )
         EditorPanel.SHAPE -> CanvasPanel(
             config = state.canvasConfig,
+            frame = frame,
             onSetAspectRatio = viewModel::setAspectRatio,
             onSetScaleMode = viewModel::setCanvasScaleMode,
             onSetBlurIntensity = viewModel::setCanvasBlurIntensity,
             onSetBackground = viewModel::setCanvasBackground
         )
-        EditorPanel.FILTERS -> FiltersPanel(
-            state.filters, state.selectedFilterId, state.filterIntensity, frame,
-            { picture, filter -> LookPreview.render(assets, picture, filter) }, viewModel::selectFilter, viewModel::setFilterIntensity
-        )
-        EditorPanel.ADJUST -> AdjustPanel(state.adjustments, viewModel::updateAdjustments, viewModel::resetAdjustments)
-        EditorPanel.EFFECTS -> EffectsPanel(state.effects, state.appliedEffects.size, frame, viewModel::applyEffect, viewModel::clearEffects)
-        EditorPanel.OVERLAYS -> StickersAndPipPanel(viewModel::addSticker, viewModel::importPipMedia)
+        EditorPanel.LOOK -> when (tab) {
+            0 -> FiltersPanel(
+                state.filters, state.selectedFilterId, state.filterIntensity, frame,
+                { picture, filter -> LookPreview.render(assets, picture, filter) }, viewModel::selectFilter, viewModel::setFilterIntensity
+            )
+            1 -> AdjustPanel(state.adjustments, viewModel::updateAdjustments, viewModel::resetAdjustments)
+            else -> EffectsPanel(state.effects, state.appliedEffects.size, frame, viewModel::applyEffect, viewModel::clearEffects)
+        }
+        EditorPanel.STICKERS -> StickersAndPipPanel(viewModel::addSticker, viewModel::importPipMedia)
         EditorPanel.SPEED -> if (clip != null) {
-            SpeedPanel(clip, { viewModel.setClipSpeed(clip.id, it) }, { viewModel.setClipSpeedCurve(clip.id, it) })
+            SpeedPanel(clip, frame, { viewModel.setClipSpeed(clip.id, it) }, { viewModel.setClipSpeedCurve(clip.id, it) })
         }
         EditorPanel.ANIMATE -> if (clip != null && selected != null) {
             val start = TimelineEditor.span(project, selected)?.startMs ?: 0L
             val at = (position.value - start).coerceIn(0L, clip.effectiveDurationMs)
             KeyframesPanel(
                 clip, at,
-                { scale, x, y, turn, opacity -> viewModel.addOrUpdateKeyframe(clip.id, at, scale, x, y, turn, opacity) },
+                { pin -> viewModel.addOrUpdateKeyframe(clip.id, at, pin.scale, pin.offsetX, pin.offsetY, pin.rotationDeg, pin.opacity) },
+                { viewModel.player.seekTo(start + it) },
                 { viewModel.removeKeyframe(clip.id, it) }
             )
         }
-        EditorPanel.LOOK -> project.pipOverlays.find { it.id == selected?.id }?.let { item ->
+        EditorPanel.OVERLAY -> project.pipOverlays.find { it.id == selected?.id }?.let { item ->
             OverlayLookPanel(item) { change -> viewModel.updatePip(item.id, change) }
         }
         EditorPanel.VOLUME -> project.sounds.find { it.id == selected?.id }?.let { sound ->
             VolumePanel(sound) { change -> viewModel.updateSound(sound.id, change) }
         }
-        EditorPanel.MORE, EditorPanel.CLIP_MORE -> Unit
+        EditorPanel.MORE -> Unit
     }
 }

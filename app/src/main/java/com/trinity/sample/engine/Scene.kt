@@ -136,7 +136,7 @@ class Scene(private val project: EditorSnapshot, filters: List<FilterPreset>) {
 
         fun text(item: TextOverlayItem) = SceneItem(
             Picture.Text(item.text, item.style, item.colorHex, 0.075f * item.scale),
-            Layer(isMain = false, x = item.positionX, y = item.positionY)
+            Layer(isMain = false, x = item.positionX, y = item.positionY, rotation = item.rotationDeg)
         )
 
         fun sticker(item: StickerOverlayItem) = SceneItem(

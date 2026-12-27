@@ -3,24 +3,21 @@ package com.trinity.sample.ui.theme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-private val TrinityColors = lightColorScheme(
-    primary = VideoBlue,
-    onPrimary = Color.White,
-    primaryContainer = VideoBlueContainer,
+private val TrinityColors = darkColorScheme(
+    primary = SoundAmber,
+    onPrimary = InkOnSun,
+    primaryContainer = StudioSurfaceBright,
     onPrimaryContainer = TextPrimary,
-    secondary = TextPlum,
-    onSecondary = Color.White,
-    secondaryContainer = TextPlumContainer,
+    secondary = VideoBlue,
+    onSecondary = Ink,
+    secondaryContainer = StudioSurfaceBright,
     onSecondaryContainer = TextPrimary,
-    tertiary = SoundAmberText,
-    onTertiary = Color.White,
-    tertiaryContainer = SoundAmberContainer,
-    onTertiaryContainer = TextPrimary,
+    tertiary = TextPlum,
+    onTertiary = Ink,
     background = StudioBackground,
     onBackground = TextPrimary,
     surface = StudioDock,
@@ -35,16 +32,14 @@ private val TrinityColors = lightColorScheme(
     outline = StudioOutline,
     outlineVariant = StudioHairline,
     error = DangerRed,
-    onError = Color.White,
-    errorContainer = DangerRedContainer,
-    onErrorContainer = TextPrimary
+    onError = Ink
 )
 
 private val TrinityShapes = Shapes(
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(26.dp),
+    extraLarge = RoundedCornerShape(32.dp)
 )
 
 @Composable

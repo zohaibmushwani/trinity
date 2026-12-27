@@ -3,6 +3,7 @@ package com.trinity.sample.ui.screens
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -10,6 +11,8 @@ import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,50 +20,66 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AddPhotoAlternate
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.automirrored.rounded.RotateRight
+import androidx.compose.material.icons.automirrored.rounded.TrendingDown
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Diamond
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Opacity
+import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.RoundedCorner
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -68,42 +87,64 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.trinity.sample.R
+import com.trinity.sample.data.model.KeyframeItem
 import com.trinity.sample.data.model.MediaClip
 import com.trinity.sample.data.model.PipOverlayItem
 import com.trinity.sample.data.model.SoundItem
 import com.trinity.sample.data.model.TextStylePreset
-import com.trinity.sample.data.repository.MediaUtils
+import com.trinity.sample.domain.engine.EvaluatedKeyframe
 import com.trinity.sample.domain.engine.InterpolationEngine
 import com.trinity.sample.ui.components.BigButton
+import com.trinity.sample.ui.components.Dial
+import com.trinity.sample.ui.components.DialPanel
+import com.trinity.sample.ui.components.GlassButton
+import com.trinity.sample.ui.components.StudioIcons
 import com.trinity.sample.ui.components.labelRes
-import com.trinity.sample.ui.theme.DangerRed
+import com.trinity.sample.ui.components.press
+import com.trinity.sample.ui.theme.Fill
+import com.trinity.sample.ui.theme.Glass
+import com.trinity.sample.ui.theme.Ink
+import com.trinity.sample.ui.theme.InkOnSun
 import com.trinity.sample.ui.theme.SoundAmber
-import com.trinity.sample.ui.theme.SoundAmberText
-import com.trinity.sample.ui.theme.StudioOutline
-import com.trinity.sample.ui.theme.StudioStage
 import com.trinity.sample.ui.theme.StudioSurfaceHigh
-import com.trinity.sample.ui.theme.TextMuted
-import com.trinity.sample.ui.theme.TextPlum
 import com.trinity.sample.ui.theme.TextPrimary
+import com.trinity.sample.ui.theme.TextSecondary
 import com.trinity.sample.ui.theme.VideoBlue
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlinx.coroutines.launch
 
+private val TitleColours = listOf(
+    "#FFFFFF" to R.string.colour_white, "#FFB84D" to R.string.colour_amber, "#FF3B5C" to R.string.colour_red,
+    "#23BDB1" to R.string.colour_teal, "#A78BFA" to R.string.colour_violet
+)
+
+/** Titles are typed right on the user's own picture, in the style and colour they will have. */
 @Composable
 fun TextAndCaptionsPanel(
+    isCaption: Boolean,
+    frame: Bitmap?,
     onAddText: (String, TextStylePreset, String) -> Unit,
     onAddCaption: (String) -> Unit,
     onShowMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
-    var input by remember { mutableStateOf("") }
-    var captionMode by remember { mutableStateOf(false) }
-    var style by remember { mutableStateOf(TextStylePreset.PILL) }
-    var colorHex by remember { mutableStateOf("#FFFFFF") }
+    var input by rememberSaveable { mutableStateOf("") }
+    var style by rememberSaveable { mutableStateOf(TextStylePreset.PILL) }
+    var colorHex by rememberSaveable { mutableStateOf("#FFFFFF") }
     var listening by remember { mutableStateOf(false) }
     var recognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
 
@@ -151,131 +192,128 @@ fun TextAndCaptionsPanel(
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            SelectablePill(stringResource(R.string.text_title), !captionMode, TextPlum) { captionMode = false }
-            SelectablePill(stringResource(R.string.text_caption), captionMode, TextPlum) { captionMode = true }
-            Spacer(Modifier.weight(1f))
-            if (captionMode) {
-                SelectablePill(
-                    label = if (listening) stringResource(R.string.text_listening) else stringResource(R.string.text_dictate),
-                    selected = listening,
-                    accent = VideoBlue
-                ) {
-                    micLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                }
-            }
+    val add = {
+        if (input.isNotBlank()) {
+            if (isCaption) onAddCaption(input) else onAddText(input, style, colorHex)
+            input = ""
         }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it },
-                placeholder = { Text(if (captionMode) stringResource(R.string.text_caption_hint) else stringResource(R.string.text_title_hint), fontSize = 13.sp, color = TextMuted) },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = TextPlum,
-                    unfocusedBorderColor = StudioOutline,
-                    focusedTextColor = TextPrimary,
-                    unfocusedTextColor = TextPrimary
-                ),
-                modifier = Modifier.weight(1f).testTag("overlay_text_input")
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TypingStage(
+                input, { input = it }, frame, if (isCaption) TextStylePreset.SUBTITLE else style, if (isCaption) "#FFFFFF" else colorHex,
+                stringResource(if (isCaption) R.string.text_caption_hint else R.string.text_title_hint), add, Modifier.weight(1f)
             )
-            Button(
-                onClick = {
-                    if (captionMode) onAddCaption(input) else onAddText(input, style, colorHex)
-                    input = ""
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = TextPlum, contentColor = Color.White),
-                shape = RoundedCornerShape(12.dp),
-                enabled = input.isNotBlank(),
-                modifier = Modifier.heightIn(min = 56.dp).testTag("add_text_or_caption_button")
-            ) {
-                Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp))
-                Text(stringResource(R.string.add), fontWeight = FontWeight.Bold)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (isCaption) GlassButton(
+                    Icons.Rounded.Mic, stringResource(if (listening) R.string.text_listening else R.string.text_dictate),
+                    { micLauncher.launch(Manifest.permission.RECORD_AUDIO) }, active = listening
+                )
+                BigButton(stringResource(R.string.add), add, Modifier.testTag("add_text_or_caption_button"), enabled = input.isNotBlank(), height = 48.dp)
             }
         }
+        if (!isCaption) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                TextStylePreset.entries.forEach { preset -> StyleSample(preset, style == preset, colorHex) { style = preset } }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                TitleColours.forEach { (hex, name) -> ColourDot(List(2) { parseHexColor(hex) }, stringResource(name), colorHex == hex) { colorHex = hex } }
+            }
+        }
+    }
+}
 
-        if (!captionMode) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                TextStylePreset.entries.forEach { preset -> StyleSample(preset, style == preset) { style = preset } }
-                Spacer(Modifier.width(4.dp))
-                listOf("#FFFFFF", "#FFB84D", "#FF3B5C", "#23BDB1", "#A78BFA").forEach { hex ->
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .clickable { colorHex = hex }
-                            .padding(8.dp)
-                            .border(if (colorHex == hex) 3.dp else 1.dp, if (colorHex == hex) TextPrimary else StudioOutline, CircleShape)
-                            .padding(4.dp)
-                            .background(parseHexColor(hex), CircleShape)
-                    )
+@Composable
+private fun TypingStage(
+    text: String, onText: (String) -> Unit, frame: Bitmap?, style: TextStylePreset, colorHex: String, hint: String, onDone: () -> Unit, modifier: Modifier
+) {
+    Box(modifier.height(104.dp).clip(RoundedCornerShape(20.dp)).background(StudioSurfaceHigh), contentAlignment = Alignment.Center) {
+        if (frame != null) {
+            Image(frame.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
+        }
+        val look = TitleLook(style, parseHexColor(colorHex))
+        val letters = MaterialTheme.typography.titleLarge.copy(textAlign = TextAlign.Center)
+        BasicTextField(
+            text, onText, singleLine = true, textStyle = look.letters(letters), cursorBrush = SolidColor(Color.White),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onDone() }),
+            modifier = Modifier.fillMaxSize().semantics { contentDescription = hint }.testTag("overlay_text_input"),
+            decorationBox = { field ->
+                Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) {
+                    if (text.isEmpty()) Text(hint, style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.85f), textAlign = TextAlign.Center)
+                    Box(if (text.isEmpty()) Modifier else look.back(Modifier), contentAlignment = Alignment.Center) {
+                        if (style == TextStylePreset.OUTLINE) Text(text, style = look.edge(letters), maxLines = 1, modifier = Modifier.clearAndSetSemantics { })
+                        field()
+                    }
                 }
             }
-        }
+        )
+    }
+}
+
+/** A title style as the video will show it. It follows OverlayPainter, which draws the real one. */
+private class TitleLook(val style: TextStylePreset, val color: Color) {
+    fun letters(base: TextStyle): TextStyle {
+        val bold = base.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold)
+        return if (style == TextStylePreset.NEON) bold.copy(color = Color.White, shadow = Shadow(color, blurRadius = 24f)) else bold.copy(color = color)
+    }
+
+    @Composable
+    fun edge(base: TextStyle): TextStyle {
+        val line = with(LocalDensity.current) { base.fontSize.toPx() * 0.12f }
+        return letters(base).copy(color = Color.Black, drawStyle = Stroke(line * 2, join = StrokeJoin.Round))
+    }
+
+    fun back(modifier: Modifier): Modifier = when (style) {
+        TextStylePreset.PILL -> modifier.background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 6.dp)
+        TextStylePreset.SUBTITLE -> modifier.background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(4.dp)).padding(horizontal = 12.dp, vertical = 6.dp)
+        else -> modifier
     }
 }
 
 /** The name of a title style, written in that style. */
 @Composable
-private fun StyleSample(preset: TextStylePreset, selected: Boolean, onClick: () -> Unit) {
+private fun StyleSample(preset: TextStylePreset, selected: Boolean, colorHex: String, onClick: () -> Unit) {
+    val look = TitleLook(preset, parseHexColor(colorHex))
     val base = MaterialTheme.typography.titleSmall
     Box(
-        Modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).background(StudioStage)
-            .border(3.dp, if (selected) VideoBlue else Color.Transparent, RoundedCornerShape(14.dp))
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick).padding(horizontal = 16.dp),
+        Modifier.heightIn(min = 60.dp).clip(RoundedCornerShape(18.dp)).background(Fill.Slate)
+            .border(3.dp, if (selected) Color.White else Color.Transparent, RoundedCornerShape(18.dp))
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center
     ) {
         val label = stringResource(preset.labelRes)
-        when (preset) {
-            TextStylePreset.PILL -> Text(
-                label, style = base, color = TextPrimary,
-                modifier = Modifier.background(Color.White, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 3.dp)
-            )
-            TextStylePreset.OUTLINE -> Box {
-                val line = with(LocalDensity.current) { 3.dp.toPx() }
-                Text(label, style = base.copy(drawStyle = Stroke(width = line, join = StrokeJoin.Round)), color = Color.White)
-                Text(label, style = base, color = TextPrimary, modifier = Modifier.clearAndSetSemantics { })
-            }
-            TextStylePreset.NEON -> Text(label, style = base.copy(shadow = Shadow(Color(0xFFFF6BE6), blurRadius = 18f)), color = Color(0xFFFFD9F8))
-            TextStylePreset.SUBTITLE -> Text(label, style = base.copy(shadow = Shadow(Color.Black, Offset(0f, 2f), 6f)), color = Color.White)
+        Box(look.back(Modifier)) {
+            if (preset == TextStylePreset.OUTLINE) Text(label, style = look.edge(base), modifier = Modifier.clearAndSetSemantics { })
+            Text(label, style = look.letters(base))
         }
     }
 }
+
+private val Stickers = listOf(
+    "🔥" to "Fire", "✨" to "Sparkle", "🎬" to "Cinema", "⚡" to "Flash", "🎵" to "Beat",
+    "💯" to "100", "❤️" to "Love", "🚀" to "Launch", "🌟" to "Star", "😎" to "Cool"
+)
 
 @Composable
 fun StickersAndPipPanel(onAddSticker: (String, String) -> Unit, onImportPip: (android.net.Uri) -> Unit) {
     val pipPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) onImportPip(uri)
     }
-    val palette = listOf(
-        "🔥" to "Fire",
-        "✨" to "Sparkle",
-        "🎬" to "Cinema",
-        "⚡" to "Flash",
-        "🎵" to "Beat",
-        "💯" to "100",
-        "❤️" to "Love",
-        "🚀" to "Launch",
-        "🌟" to "Star",
-        "😎" to "Cool"
-    )
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
         BigButton(
             stringResource(R.string.add_picture_or_video),
             { pipPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
-            Modifier.fillMaxWidth().testTag("action_add_pip"), Icons.Outlined.AddPhotoAlternate
+            Modifier.fillMaxWidth().testTag("action_add_pip"), Icons.Rounded.AddPhotoAlternate, Fill.Violet
         )
-        palette.chunked(5).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Stickers.chunked(5).forEach { row ->
+            Row {
                 row.forEach { (glyph, label) ->
                     Box(
-                        Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(14.dp)).background(StudioSurfaceHigh)
-                            .clickable(role = Role.Button) { onAddSticker(glyph, label) }.semantics { contentDescription = label },
+                        Modifier.weight(1f).height(60.dp).press { onAddSticker(glyph, label) }.semantics { contentDescription = label },
                         contentAlignment = Alignment.Center
-                    ) { Text(glyph, fontSize = 28.sp, modifier = Modifier.clearAndSetSemantics { }) }
+                    ) { Text(glyph, fontSize = 36.sp, modifier = Modifier.clearAndSetSemantics { }) }
                 }
             }
         }
@@ -285,69 +323,63 @@ fun StickersAndPipPanel(onAddSticker: (String, String) -> Unit, onImportPip: (an
 /** Size and look of a picture or video that lies over the main video. */
 @Composable
 fun OverlayLookPanel(item: PipOverlayItem, onUpdate: ((PipOverlayItem) -> PipOverlayItem) -> Unit) {
-    @Composable
-    fun percent(value: Float) = stringResource(R.string.percent, (value * 100).toInt())
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        StudioLabeledSlider(stringResource(R.string.look_size), item.scale, 0.1f..1f, percent(item.scale), VideoBlue) { v -> onUpdate { it.copy(scale = v) } }
-        StudioLabeledSlider(stringResource(R.string.look_opacity), item.opacity, 0.1f..1f, percent(item.opacity), VideoBlue) { v -> onUpdate { it.copy(opacity = v) } }
-        StudioLabeledSlider(stringResource(R.string.look_corners), item.cornerRadiusDp / 48f, 0f..1f, percent(item.cornerRadiusDp / 48f), VideoBlue) { v -> onUpdate { it.copy(cornerRadiusDp = v * 48f) } }
-        if (item.isVideo) {
-            StudioLabeledSlider(stringResource(R.string.volume), item.volume, 0f..1f, percent(item.volume), VideoBlue) { v -> onUpdate { it.copy(volume = v) } }
+    val dials = listOf(
+        Dial(stringResource(R.string.look_size), Icons.Rounded.OpenInFull, item.scale, 0.1f..1f, percent(item.scale), 0.1f) { v -> onUpdate { it.copy(scale = v) } },
+        Dial(stringResource(R.string.look_opacity), Icons.Rounded.Opacity, item.opacity, 0.1f..1f, percent(item.opacity), 0.1f) { v -> onUpdate { it.copy(opacity = v) } },
+        Dial(stringResource(R.string.look_corners), Icons.Rounded.RoundedCorner, item.cornerRadiusDp / 48f, 0f..1f, percent(item.cornerRadiusDp / 48f)) { v -> onUpdate { it.copy(cornerRadiusDp = v * 48f) } }
+    )
+    val sound = Dial(stringResource(R.string.volume), Icons.AutoMirrored.Rounded.VolumeUp, item.volume, 0f..1f, percent(item.volume)) { v -> onUpdate { it.copy(volume = v) } }
+    DialPanel(if (item.isVideo) dials + sound else dials, VideoBlue, LocalEndGesture.current, Modifier.padding(bottom = 16.dp))
+}
+
+/**
+ * Movement of a clip. Every change is kept at the moment under the playhead, and the video moves
+ * smoothly from one kept moment to the next.
+ */
+@Composable
+fun KeyframesPanel(
+    clip: MediaClip,
+    atMs: Long,
+    onChange: (EvaluatedKeyframe) -> Unit,
+    onSeek: (Long) -> Unit,
+    onRemove: (String) -> Unit
+) {
+    val now = InterpolationEngine.evaluateKeyframes(clip.keyframes, atMs)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+        if (clip.keyframes.isEmpty()) {
+            Text(
+                stringResource(R.string.animate_hint), style = MaterialTheme.typography.bodyMedium, color = TextSecondary,
+                modifier = Modifier.padding(horizontal = 20.dp)
+            )
+        } else {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                clip.keyframes.forEach { pin -> PinChip(pin, abs(pin.timeOffsetMs - atMs) < 120L, { onSeek(pin.timeOffsetMs) }) { onRemove(pin.id) } }
+            }
         }
+        DialPanel(
+            listOf(
+                Dial(stringResource(R.string.look_size), Icons.Rounded.OpenInFull, now.scale, 0.5f..2.4f, percent(now.scale), 1f) { onChange(now.copy(scale = it)) },
+                Dial(stringResource(R.string.animate_sideways), Icons.Rounded.SwapHoriz, now.offsetX, -0.45f..0.45f, signed(now.offsetX * 100, "%")) { onChange(now.copy(offsetX = it)) },
+                Dial(stringResource(R.string.animate_up_down), Icons.Rounded.SwapVert, now.offsetY, -0.45f..0.45f, signed(now.offsetY * 100, "%")) { onChange(now.copy(offsetY = it)) },
+                Dial(stringResource(R.string.animate_turn), Icons.AutoMirrored.Rounded.RotateRight, now.rotationDeg, -180f..180f, "${now.rotationDeg.roundToInt()}°") { onChange(now.copy(rotationDeg = it)) },
+                Dial(stringResource(R.string.look_opacity), Icons.Rounded.Opacity, now.opacity, 0f..1f, percent(now.opacity), 1f) { onChange(now.copy(opacity = it)) }
+            ),
+            Color(0xFFB98CFF), LocalEndGesture.current
+        )
     }
 }
 
+/** A kept moment. A tap goes there. */
 @Composable
-fun KeyframesPanel(
-    clip: MediaClip?,
-    localTimeOffsetMs: Long,
-    onAddOrUpdateKeyframe: (Float, Float, Float, Float, Float) -> Unit,
-    onRemoveKeyframe: (String) -> Unit
-) {
-    if (clip == null) return
-    val current = InterpolationEngine.evaluateKeyframes(clip.keyframes, localTimeOffsetMs)
-    var scale by remember(clip.id, localTimeOffsetMs / 150) { mutableFloatStateOf(current.scale) }
-    var offsetX by remember(clip.id, localTimeOffsetMs / 150) { mutableFloatStateOf(current.offsetX) }
-    var offsetY by remember(clip.id, localTimeOffsetMs / 150) { mutableFloatStateOf(current.offsetY) }
-    var rotation by remember(clip.id, localTimeOffsetMs / 150) { mutableFloatStateOf(current.rotationDeg) }
-    var opacity by remember(clip.id, localTimeOffsetMs / 150) { mutableFloatStateOf(current.opacity) }
-
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)
-        ) {
-            Text(stringResource(R.string.animate_hint), style = MaterialTheme.typography.labelMedium, color = TextPrimary, modifier = Modifier.weight(1f))
-            SelectablePill(stringResource(R.string.animate_pin), true, VideoBlue) {
-                onAddOrUpdateKeyframe(scale, offsetX, offsetY, rotation, opacity)
-            }
-        }
-        StudioLabeledSlider(stringResource(R.string.look_size), scale, 0.5f..2.4f, stringResource(R.string.percent, (scale * 100).toInt()), VideoBlue, neutral = 1f) { scale = it }
-        StudioLabeledSlider(stringResource(R.string.animate_sideways), offsetX, -0.45f..0.45f, signed(offsetX * 100, "%"), VideoBlue) { offsetX = it }
-        StudioLabeledSlider(stringResource(R.string.animate_up_down), offsetY, -0.45f..0.45f, signed(offsetY * 100, "%"), VideoBlue) { offsetY = it }
-        StudioLabeledSlider(stringResource(R.string.animate_turn), rotation, -180f..180f, "${rotation.toInt()}°", VideoBlue) { rotation = it }
-        StudioLabeledSlider(stringResource(R.string.look_opacity), opacity, 0f..1f, "${(opacity * 100).toInt()}%", VideoBlue) { opacity = it }
-
-        if (clip.keyframes.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
-                clip.keyframes.forEach { kf ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(StudioSurfaceHigh)
-                            .border(1.dp, SoundAmberText.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
-                            .padding(start = 12.dp)
-                    ) {
-                        Text(MediaUtils.formatTimeMs(kf.timeOffsetMs), style = MaterialTheme.typography.labelMedium, color = TextPrimary)
-                        IconButton(onClick = { onRemoveKeyframe(kf.id) }) {
-                            Icon(Icons.Outlined.DeleteOutline, stringResource(R.string.tool_delete), tint = DangerRed)
-                        }
-                    }
-                }
-            }
-        }
+private fun PinChip(pin: KeyframeItem, isHere: Boolean, onSeek: () -> Unit, onRemove: () -> Unit) {
+    val ink = if (isHere) Ink else TextPrimary
+    Row(
+        Modifier.clip(CircleShape).background(if (isHere) Color.White else Glass).clickable(role = Role.Button, onClick = onSeek).padding(start = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(Icons.Rounded.Diamond, null, tint = if (isHere) Color(0xFF7446F5) else Color(0xFFB98CFF), modifier = Modifier.size(16.dp))
+        Text(stringResource(R.string.seconds, "%.1f".format(pin.timeOffsetMs / 1000f)), style = MaterialTheme.typography.labelLarge, color = ink)
+        IconButton(onClick = onRemove) { Icon(Icons.Rounded.Close, stringResource(R.string.tool_delete), tint = ink, modifier = Modifier.size(20.dp)) }
     }
 }
 
@@ -373,35 +405,52 @@ fun SoundPanel(
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) onStartVoice() else onShowMessage(context.getString(R.string.message_microphone_unavailable))
     }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            BigButton(
-                stringResource(R.string.sound_add_music), onOpenMusicPicker, Modifier.weight(1f).testTag("audio_open_music"),
-                Icons.Outlined.MusicNote, SoundAmber, TextPrimary
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(horizontal = 16.dp)) {
+            SoundCard(Icons.Rounded.MusicNote, stringResource(R.string.sound_add_music), Fill.Amber, InkOnSun, onOpenMusicPicker, Modifier.weight(1f).testTag("audio_open_music"))
+            if (isRecordingVoice) SoundCard(
+                Icons.Rounded.Stop, stringResource(R.string.sound_stop_voice), Fill.Coral, Color.White, onStopVoice, Modifier.weight(1f).testTag("audio_stop_voiceover")
+            ) else SoundCard(
+                Icons.Rounded.Mic, stringResource(R.string.sound_record_voice), Fill.Rose, Color.White, {
+                    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                    if (granted) onStartVoice() else permission.launch(Manifest.permission.RECORD_AUDIO)
+                }, Modifier.weight(1f).testTag("audio_start_voiceover")
             )
-            if (isRecordingVoice) {
-                BigButton(
-                    stringResource(R.string.sound_stop_voice), onStopVoice, Modifier.weight(1f).testTag("audio_stop_voiceover"),
-                    Icons.Rounded.Stop, DangerRed
-                )
-            } else {
-                BigButton(
-                    stringResource(R.string.sound_record_voice), {
-                        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                        if (granted) onStartVoice() else permission.launch(Manifest.permission.RECORD_AUDIO)
-                    }, Modifier.weight(1f).testTag("audio_start_voiceover"), Icons.Rounded.Mic, TextPlum
-                )
-            }
         }
-        StudioLabeledSlider(stringResource(R.string.volume_video), originalVolume, 0f..1f, stringResource(R.string.percent, (originalVolume * 100).toInt()), VideoBlue, onValueChange = onOriginalVolumeChange)
-        StudioLabeledSlider(stringResource(R.string.volume_music), musicVolume, 0f..1f, stringResource(R.string.percent, (musicVolume * 100).toInt()), SoundAmber, onValueChange = onMusicVolumeChange)
+        val video = Dial(stringResource(R.string.volume_video), StudioIcons.Clip, originalVolume, 0f..1f, percent(originalVolume), onChange = onOriginalVolumeChange)
+        val music = Dial(stringResource(R.string.volume_music), Icons.Rounded.MusicNote, musicVolume, 0f..1f, percent(musicVolume), onChange = onMusicVolumeChange)
+        DialPanel(if (hasMusic) listOf(video, music) else listOf(video), SoundAmber, LocalEndGesture.current)
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp)
         ) {
             if (hasMusic) ToolActionChip(Icons.Rounded.GraphicEq, stringResource(R.string.beats_find), onFindBeats)
-            ToolActionChip(Icons.Rounded.Diamond, stringResource(R.string.beats_mark), onMarkBeat, testTag = "audio_pin_beat")
-            if (hasBeats) ToolActionChip(Icons.Outlined.DeleteOutline, stringResource(R.string.beats_clear), onClearBeats, tint = DangerRed)
+            ToolActionChip(Icons.Rounded.Diamond, stringResource(R.string.beats_mark), onMarkBeat, Modifier.testTag("audio_pin_beat"))
+            if (hasBeats) ToolActionChip(Icons.Rounded.DeleteOutline, stringResource(R.string.beats_clear), onClearBeats)
+        }
+    }
+}
+
+@Composable
+private fun SoundCard(icon: ImageVector, label: String, fill: Brush, ink: Color, onClick: () -> Unit, modifier: Modifier) {
+    Box(modifier.fillMaxHeight().press(onClick = onClick).clip(RoundedCornerShape(22.dp)).background(fill).heightIn(min = 64.dp), contentAlignment = Alignment.CenterStart) {
+        SoundPattern(ink.copy(alpha = 0.16f), Modifier.matchParentSize())
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(icon, null, tint = ink, modifier = Modifier.size(28.dp))
+            Text(label, style = MaterialTheme.typography.titleMedium, color = ink)
+        }
+    }
+}
+
+/** Sound bars as a quiet pattern on cards and covers. */
+@Composable
+internal fun SoundPattern(color: Color, modifier: Modifier = Modifier, seed: Int = 1) {
+    Canvas(modifier) {
+        val step = 9.dp.toPx()
+        val wide = 5.dp.toPx()
+        for (i in 0..(size.width / step).toInt()) {
+            val tall = size.height * (0.15f + 0.6f * abs(sin(i * 0.55f + seed) * sin(i * 0.21f + seed * 2)))
+            drawRoundRect(color, Offset(i * step, size.height - tall), Size(wide, tall + wide), CornerRadius(wide / 2))
         }
     }
 }
@@ -412,9 +461,12 @@ fun VolumePanel(sound: SoundItem, onUpdate: ((SoundItem) -> SoundItem) -> Unit) 
     val longest = (sound.lengthMs / 2).coerceIn(1L, 5000L).toFloat()
     @Composable
     fun seconds(ms: Long) = stringResource(R.string.seconds, "%.1f".format(ms / 1000f))
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        StudioLabeledSlider(stringResource(R.string.volume), sound.volume, 0f..1f, stringResource(R.string.percent, (sound.volume * 100).toInt()), SoundAmber) { v -> onUpdate { it.copy(volume = v) } }
-        StudioLabeledSlider(stringResource(R.string.fade_in), sound.fadeInMs.toFloat(), 0f..longest, seconds(sound.fadeInMs), SoundAmber) { v -> onUpdate { it.copy(fadeInMs = v.toLong()) } }
-        StudioLabeledSlider(stringResource(R.string.fade_out), sound.fadeOutMs.toFloat(), 0f..longest, seconds(sound.fadeOutMs), SoundAmber) { v -> onUpdate { it.copy(fadeOutMs = v.toLong()) } }
-    }
+    DialPanel(
+        listOf(
+            Dial(stringResource(R.string.volume), Icons.AutoMirrored.Rounded.VolumeUp, sound.volume, 0f..1f, percent(sound.volume)) { v -> onUpdate { it.copy(volume = v) } },
+            Dial(stringResource(R.string.fade_in), Icons.AutoMirrored.Rounded.TrendingUp, sound.fadeInMs.toFloat(), 0f..longest, seconds(sound.fadeInMs)) { v -> onUpdate { it.copy(fadeInMs = v.toLong()) } },
+            Dial(stringResource(R.string.fade_out), Icons.AutoMirrored.Rounded.TrendingDown, sound.fadeOutMs.toFloat(), 0f..longest, seconds(sound.fadeOutMs)) { v -> onUpdate { it.copy(fadeOutMs = v.toLong()) } }
+        ),
+        SoundAmber, LocalEndGesture.current, Modifier.padding(bottom = 16.dp)
+    )
 }

@@ -1,7 +1,6 @@
 package com.trinity.sample.ui.screens
 
 import android.Manifest
-import android.app.Activity
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.SystemClock
@@ -53,13 +52,11 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.trinity.sample.R
@@ -69,10 +66,11 @@ import com.trinity.sample.data.model.RecordSpeed
 import com.trinity.sample.data.model.VideoResolutionPreset
 import com.trinity.sample.data.repository.MediaUtils
 import com.trinity.sample.engine.LookPreview
+import com.trinity.sample.ui.components.GlowBackdrop
 import com.trinity.sample.ui.components.FilterTintOverlay
 import com.trinity.sample.ui.components.RuleOfThirdsGrid
 import com.trinity.sample.ui.theme.StudioBackground
-import com.trinity.sample.ui.theme.StudioStage
+import com.trinity.sample.ui.theme.StudioBackground
 import com.trinity.sample.ui.viewmodel.StudioViewModel
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -301,8 +299,7 @@ fun RecordScreen(
         override fun shutter() = toggleRecording()
     }
 
-    LightStatusBarIcons()
-    Box(Modifier.fillMaxSize().background(StudioStage)) {
+    Box(Modifier.fillMaxSize().background(StudioBackground)) {
         if (canRecord) {
             AndroidView(
                 factory = {
@@ -331,6 +328,7 @@ fun RecordScreen(
                 )
             }
         } else {
+            GlowBackdrop(null)
             CameraNeeded(
                 isMissing = cameraUnavailable,
                 onAllow = { permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) },
@@ -342,7 +340,7 @@ fun RecordScreen(
     }
 
     if (showFiltersSheet) {
-        ModalBottomSheet({ showFiltersSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = StudioBackground) {
+        ModalBottomSheet({ showFiltersSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = StudioDock) {
             Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
                 SheetTitle(stringResource(R.string.label_filters))
                 FiltersPanel(
@@ -353,26 +351,10 @@ fun RecordScreen(
         }
     }
     if (showConfigSheet) {
-        ModalBottomSheet({ showConfigSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = StudioBackground) {
+        ModalBottomSheet({ showConfigSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = StudioDock) {
             Box(Modifier.navigationBarsPadding()) {
                 RecordSettings(state, viewModel::toggleGridGuide, viewModel::setZoomFraction, viewModel::setExposureFraction, viewModel::updateExportProfile)
             }
-        }
-    }
-}
-
-/** White clock and battery over the camera, and dark ones again on the next screen. */
-@Composable
-private fun LightStatusBarIcons() {
-    val view = LocalView.current
-    val window = (LocalContext.current as? Activity)?.window ?: return
-    DisposableEffect(window) {
-        val bars = WindowCompat.getInsetsController(window, view)
-        bars.isAppearanceLightStatusBars = false
-        bars.isAppearanceLightNavigationBars = false
-        onDispose {
-            bars.isAppearanceLightStatusBars = true
-            bars.isAppearanceLightNavigationBars = true
         }
     }
 }

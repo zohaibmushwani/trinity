@@ -10,7 +10,7 @@ import kotlinx.coroutines.withContext
 
 /** Small pictures of the user's own video with a filter on, for choosing a filter. */
 object LookPreview {
-    private const val SIDE = 160
+    private const val SIDE = 220
 
     suspend fun render(assets: AssetManager, frame: Bitmap, filter: FilterPreset): Bitmap? = withContext(Dispatchers.Default) {
         runCatching {

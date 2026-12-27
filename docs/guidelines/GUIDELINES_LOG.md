@@ -69,3 +69,9 @@ How it is applied: stage 1 is built from `docs/PLAN.md` and the approved designs
 > look wired and plain na ho blkul perfect production grade UI/UX ho.
 
 How it is applied: no screen may look odd or plain. Every screen was redrawn with one set of parts (`ui/components/StudioKit.kt`): the three lane colours, one slider, one large button and choices that show their result on the user's own video. Every later stage uses the same parts, and its screens are checked in pictures on a small phone, with large text and right to left.
+
+## 2026-12-27, a richer design
+
+> ui sahi hai leken mai mai expect kar raha tha functionality k sath dunya ki behtareen app banegi jis mai user ko asaani ho look aisy attractive hogi kisi b type ki user usko easily smajhy clean nice look ho koyi wired plainness na ho us mai aap ne jo screens dekeyi hai production k laiaq nahi richness nahi design mai.. interaction blkul easy ho jaisy aapko samjh aati hai har aik interaction look ko re-imagine kar k choose the best and usable one..use sonnet for small routine tasks and opus for hard and haiku for easy repeated tasks.
+
+How it is applied: the look and every interaction are designed again, richer and still clear to any user. Several directions are drawn, and the best and most usable is chosen and built. Small routine work goes to Sonnet, hard work to Opus and easy repeated work to Haiku.

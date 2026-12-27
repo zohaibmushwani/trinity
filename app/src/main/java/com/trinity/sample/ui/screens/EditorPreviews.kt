@@ -59,14 +59,14 @@ internal fun SampleEditor(
     project: EditorSnapshot = SampleProject,
     selection: ItemRef? = null,
     panel: EditorPanel? = null,
-    panelContent: @Composable (EditorPanel) -> Unit = {}
+    panelContent: @Composable (EditorPanel, Int) -> Unit = { _, _ -> }
 ) {
     val position = remember { mutableLongStateOf(if (project.clips.isEmpty()) 0L else 8600L) }
     val timeline = remember { TimelineState(NoActions) }
     TrinityTheme {
         EditorLayout(
             state = StudioUiState(project = project, selection = selection, projectTitle = "Making chai", canUndo = true),
-            position = position, isPlaying = false, panel = panel,
+            position = position, isPlaying = false, picture = null, panel = panel,
             onOpenPanel = {}, onBack = {}, onSave = {}, onRename = {}, onPlayPause = {}, onUndo = {}, onRedo = {}, onTool = {},
             preview = { Box(Modifier.fillMaxSize().background(SoundAmber)) },
             timeline = { modifier ->

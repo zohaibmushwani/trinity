@@ -1,7 +1,9 @@
 package com.trinity.sample
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -27,6 +29,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.trinity.sample.ui.components.StudioToastBanner
+import com.trinity.sample.ui.components.shareVideo
+import com.trinity.sample.ui.components.watchVideo
 import com.trinity.sample.ui.screens.EditorScreen
 import com.trinity.sample.ui.screens.ExportScreen
 import com.trinity.sample.ui.screens.MusicScreen
@@ -47,7 +51,8 @@ object TrinityRoutes {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // The studio is dark on every phone, so the clock and the battery are always white.
+        enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         setContent {
             TrinityTheme {
                 val navController = rememberNavController()
@@ -100,6 +105,8 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onDuplicateDraft = viewModel::duplicateDraft,
                                 onDeleteDraft = viewModel::deleteDraft,
+                                onWatch = { path -> watchVideo(this@MainActivity, path) },
+                                onShare = { path -> shareVideo(this@MainActivity, path) },
                                 onDeleteExport = viewModel::deleteExport
                             )
                         }
