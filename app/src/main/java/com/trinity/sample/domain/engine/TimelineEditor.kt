@@ -25,6 +25,15 @@ data class ItemSpan(val ref: ItemRef, val startMs: Long, val endMs: Long)
 object TimelineEditor {
     const val MIN_ITEM_MS = 300L
 
+    /** The clip on screen at [atMs], or the last one when that is past the end. */
+    fun clipAt(p: EditorSnapshot, atMs: Long): MediaClip? {
+        var end = 0L
+        return p.clips.firstOrNull { clip ->
+            end += clip.effectiveDurationMs
+            atMs < end
+        } ?: p.clips.lastOrNull()
+    }
+
     fun spans(p: EditorSnapshot): List<ItemSpan> = buildList {
         var at = 0L
         p.clips.forEach {

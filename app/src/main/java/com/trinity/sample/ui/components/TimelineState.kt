@@ -23,6 +23,8 @@ interface TimelineActions {
     fun endDrag()
     /** The dragged edge just stuck to something. */
     fun onSnap()
+    /** The user tapped an empty lane, or the plus after the last clip. */
+    fun add(lane: Lane)
 }
 
 /**

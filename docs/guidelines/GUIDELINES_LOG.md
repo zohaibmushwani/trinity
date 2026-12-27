@@ -63,3 +63,9 @@ How it is applied: only the Compose editor is developed. The old sample app is k
 (Chosen on the question "Approve the plan and screen designs so stage 1 can start?")
 
 How it is applied: stage 1 is built from `docs/PLAN.md` and the approved designs.
+
+## 2026-12-27, looks
+
+> look wired and plain na ho blkul perfect production grade UI/UX ho.
+
+How it is applied: no screen may look odd or plain. Every screen was redrawn with one set of parts (`ui/components/StudioKit.kt`): the three lane colours, one slider, one large button and choices that show their result on the user's own video. Every later stage uses the same parts, and its screens are checked in pictures on a small phone, with large text and right to left.

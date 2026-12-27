@@ -8,8 +8,12 @@ val StudioSurfaceHigh = Color(0xFFEEF2F8)
 val StudioSurfaceBright = Color(0xFFDCE4F2)
 val StudioOutline = Color(0xFFC3CCDB)
 val StudioHairline = Color(0xFFE3E8F1)
+/** The same blue and plum, light enough to stand out on [StudioStage]. */
+val LaneBlueOnDark = Color(0xFF5B8BFF)
+val LanePlumOnDark = Color(0xFFC65DB3)
+
 /** Behind the video in the editor. */
-val StudioStage = Color(0xFFCFD6E3)
+val StudioStage = Color(0xFF0E1730)
 
 val TextPrimary = Color(0xFF14213D)
 val TextSecondary = Color(0xFF47536B)

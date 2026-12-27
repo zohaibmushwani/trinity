@@ -1,5 +1,6 @@
 package com.trinity.sample.ui.screens
 
+import com.trinity.sample.ui.components.Lane
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -49,6 +50,7 @@ private object NoActions : TimelineActions {
     override fun drag(change: (EditorSnapshot) -> EditorSnapshot) = Unit
     override fun endDrag() = Unit
     override fun onSnap() = Unit
+    override fun add(lane: Lane) = Unit
 }
 
 /** The editor with a sample project and nothing playing. */

@@ -1,5 +1,8 @@
 package com.trinity.sample.ui.components
 
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -176,8 +179,12 @@ fun Timeline(
                     Row(Modifier.fillMaxWidth().height(RowHeight * lane.rows.size)) {
                         LaneLabel(lane.lane)
                         Column(Modifier.weight(1f).fillMaxHeight().clipToBounds().background(lane.lane.background)) {
-                            lane.rows.forEach { items ->
+                            lane.rows.forEachIndexed { row, items ->
                                 Box(Modifier.fillMaxWidth().height(RowHeight)) {
+                                    if (items.isEmpty()) EmptyLane(lane.lane, viewMs, playheadPx, state) { actions.add(lane.lane) }
+                                    if (lane.lane == Lane.VIDEO && row == 0 && items.isNotEmpty() && state.reorder == null) {
+                                        AddClip({ playheadPx + state.px(totalMs - viewMs()) }) { actions.add(Lane.VIDEO) }
+                                    }
                                     items.forEach { item ->
                                         key(item.ref) {
                                             TimelineItem(
@@ -198,6 +205,39 @@ fun Timeline(
     }
 }
 
+/** Says what an empty lane is for. It starts where the video starts and stays in view. */
+@Composable
+private fun EmptyLane(lane: Lane, viewMs: () -> Float, playheadPx: Float, state: TimelineState, onAdd: () -> Unit) {
+    val (ink, label) = when (lane) {
+        Lane.VIDEO -> VideoBlue to R.string.tool_add_clip
+        Lane.TEXT -> TextPlum to R.string.lane_add_text
+        Lane.SOUND -> SoundAmberText to R.string.lane_add_sound
+    }
+    Row(
+        Modifier
+            .offset { IntOffset((playheadPx - state.px(viewMs())).coerceAtLeast(0f).roundToInt(), 0) }
+            .padding(horizontal = 8.dp).fillMaxHeight().clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onAdd)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(Icons.Rounded.Add, null, tint = ink, modifier = Modifier.size(20.dp))
+        Text(stringResource(label), style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 1)
+    }
+}
+
+@Composable
+private fun AddClip(endPx: () -> Float, onAdd: () -> Unit) {
+    Box(
+        Modifier.offset { IntOffset(endPx().roundToInt(), 0) }.width(RowHeight).fillMaxHeight()
+            .clickable(role = Role.Button, onClick = onAdd).testTag("timeline_add_clip"),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(Modifier.size(36.dp).background(TextPrimary, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Add, stringResource(R.string.tool_add_clip), tint = Color.White, modifier = Modifier.size(22.dp))
+        }
+    }
+}
+
 private val Lane.background: Color
     get() = when (this) {
         Lane.VIDEO -> VideoBlueContainer
@@ -208,7 +248,7 @@ private val Lane.background: Color
 @Composable
 private fun LaneLabel(lane: Lane) {
     val (color, icon, name) = when (lane) {
-        Lane.VIDEO -> Triple(VideoBlue, Icons.Outlined.Movie, R.string.lane_video)
+        Lane.VIDEO -> Triple(VideoBlue, StudioIcons.Clip, R.string.lane_video)
         Lane.TEXT -> Triple(TextPlum, Icons.Outlined.Title, R.string.lane_text)
         Lane.SOUND -> Triple(SoundAmber, Icons.Outlined.MusicNote, R.string.lane_sound)
     }

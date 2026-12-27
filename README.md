@@ -1,19 +1,24 @@
 # Trinity
 
-Trinity is a modern Kotlin and Jetpack Compose short video recording, multi-segment editing, effects, background music, and MP4 export studio for Android.
+Trinity is a video editor for Android, made for short videos on TikTok, Instagram and YouTube. It is written in Kotlin and Jetpack Compose, with a C++ engine that draws and mixes both the preview and the saved file.
 
 ## Features
 
-- **Camera Recording Studio**: Real CameraX live preview and video capture with multi-session segmented progress bar, speed presets (`0.25x`, `0.5x`, `1.0x`, `2.0x`, `4.0x`), front/back camera flip, flash/torch cycling, tap-to-focus reticle, mute toggle, zoom/exposure/microdermabrasion sliders, bundled LUT filter strip, and configurable duration/resolution/bitrate/FPS settings.
-- **Multi-Segment Video Editor**: Synchronized clip playback and background music mixing, drag-and-tap timeline scrubber with effect overlays, per-clip trim range slider, clip add/replace/remove via the Android Photo Picker, effect stamping with undo/clear, and filter intensity controls.
-- **Background Music Picker**: Preview and trim the bundled Trinity sample track (`douyin_quanjiwu.mp3`) or import local audio files with an animated waveform visualizer, search, and category filters.
-- **MP4 Export Studio**: Real multi-segment trimming and MP4 muxing via `MediaExtractor` + `MediaMuxer` with configurable encoding profile (persisted with DataStore), progress tracking, cancel support, inline playback preview, Gallery copy saving (`MediaStore`), and sharing via `FileProvider`.
+- **Timeline**: several video, text and sound lanes. Drag to trim or move, split, duplicate, delete, reorder and zoom. Items snap to clip edges and beats, and every change can be undone.
+- **Clip tools**: speed, filters, effects, colours, frame shape, and moving a clip over time.
+- **Text, stickers and pictures** on top of the video, and captions.
+- **Sound**: music from the phone, voice recording, volume and fades.
+- **Camera**: record several clips in a row with a timer, a speed and a filter.
+- **Saving**: MP4 at 540p, 720p or 1080p, in the app and the phone's gallery.
+
+The plan and its stages are in `docs/PLAN.md`.
 
 ## Permissions
 
 - `CAMERA` and `RECORD_AUDIO` (requested at runtime for shooting video)
-- `VIBRATE` (tactile shutter feedback)
-- Zero broad storage permissions: video import uses Android Photo Picker (`PickVisualMedia`) and audio import uses the Storage Access Framework (`OpenDocument`).
+- `VIBRATE` (a small tap when items snap or recording starts)
+- `WRITE_EXTERNAL_STORAGE` on Android 9 and older only, to add saved videos to the gallery
+- Videos and music are chosen with the Android pickers, which need no permission.
 
 ## Requirements
 

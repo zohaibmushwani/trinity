@@ -1,10 +1,18 @@
 package com.trinity.sample.ui.screens
 
+import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -22,7 +30,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -49,15 +56,16 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Timeline
-import androidx.compose.material.icons.rounded.VerticalSplit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -72,6 +80,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -80,6 +89,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -93,13 +103,19 @@ import androidx.compose.ui.unit.dp
 import com.trinity.sample.R
 import com.trinity.sample.data.model.EditorSnapshot
 import com.trinity.sample.data.model.MediaClip
+import com.trinity.sample.data.repository.FilmstripCache
 import com.trinity.sample.data.repository.MediaUtils
 import com.trinity.sample.domain.engine.ItemKind
 import com.trinity.sample.domain.engine.ItemRef
 import com.trinity.sample.domain.engine.TimelineEditor
 import com.trinity.sample.engine.ExportPlan
+import com.trinity.sample.engine.LookPreview
+import com.trinity.sample.ui.components.BigButton
+import com.trinity.sample.ui.components.BrandMark
+import com.trinity.sample.ui.components.Lane
 import com.trinity.sample.ui.components.PictureTouchLayer
 import com.trinity.sample.ui.components.PlayerSurface
+import com.trinity.sample.ui.components.StudioIcons
 import com.trinity.sample.ui.components.Timeline
 import com.trinity.sample.ui.components.TimelineActions
 import com.trinity.sample.ui.components.TimelineState
@@ -107,8 +123,11 @@ import com.trinity.sample.ui.components.lanesOf
 import com.trinity.sample.ui.components.timelineHeight
 import com.trinity.sample.ui.theme.DangerRed
 import com.trinity.sample.ui.theme.StudioBackground
+import com.trinity.sample.ui.theme.StudioHairline
 import com.trinity.sample.ui.theme.StudioOutline
 import com.trinity.sample.ui.theme.StudioStage
+import com.trinity.sample.ui.theme.StudioSurfaceBright
+import com.trinity.sample.ui.theme.StudioSurfaceHigh
 import com.trinity.sample.ui.theme.TextPrimary
 import com.trinity.sample.ui.theme.TextSecondary
 import com.trinity.sample.ui.theme.VideoBlue
@@ -153,6 +172,7 @@ fun EditorScreen(
         val clip = state.selection?.takeIf { it.kind == ItemKind.CLIP }
         if (uri != null && clip != null) viewModel.importVideoUri(uri, replaceId = clip.id)
     }
+    val currentAddClip by rememberUpdatedState { addClip.launch(videoOnly) }
     val haptics = LocalHapticFeedback.current
     val timeline = remember(viewModel) {
         TimelineState(object : TimelineActions {
@@ -164,6 +184,11 @@ fun EditorScreen(
             }
             override fun drag(change: (EditorSnapshot) -> EditorSnapshot) = viewModel.drag(change)
             override fun endDrag() = viewModel.endDrag()
+            override fun add(lane: Lane) = when (lane) {
+                Lane.VIDEO -> currentAddClip()
+                Lane.TEXT -> panel = EditorPanel.TEXT
+                Lane.SOUND -> panel = EditorPanel.SOUND
+            }
             override fun onSnap() = haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         })
     }
@@ -243,9 +268,9 @@ enum class Tool(@StringRes val label: Int, val icon: ImageVector, val panel: Edi
     ADJUST(R.string.tool_adjust, Icons.Outlined.Tune, EditorPanel.ADJUST),
     EFFECTS(R.string.tool_effects, Icons.Rounded.AutoAwesome, EditorPanel.EFFECTS),
     OVERLAYS(R.string.tool_overlays, Icons.Outlined.EmojiEmotions, EditorPanel.OVERLAYS),
-    SPLIT(R.string.tool_split, Icons.Rounded.VerticalSplit),
+    SPLIT(R.string.tool_split, StudioIcons.Split),
     SPEED(R.string.tool_speed, Icons.Outlined.Speed, EditorPanel.SPEED),
-    ANIMATE(R.string.tool_animate, Icons.Rounded.Timeline, EditorPanel.ANIMATE),
+    ANIMATE(R.string.tool_animate, StudioIcons.Animate, EditorPanel.ANIMATE),
     LOOK(R.string.tool_look, Icons.Outlined.PictureInPicture, EditorPanel.LOOK),
     VOLUME(R.string.tool_volume, Icons.AutoMirrored.Rounded.VolumeUp, EditorPanel.VOLUME),
     DUPLICATE(R.string.tool_duplicate, Icons.Outlined.ContentCopy),
@@ -304,25 +329,21 @@ fun EditorLayout(
                 if (state.isImporting) CircularProgressIndicator()
             }
             Transport(state, position, isPlaying, onPlayPause, onUndo, onRedo)
-            if (panel == null) {
-                timeline(Modifier.fillMaxWidth().height(lower))
-                ToolBar(toolsFor(state.selection), onTool)
-            } else {
-                Column(Modifier.fillMaxWidth().height(lower + ToolBarHeight)) {
-                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(panel.title), style = MaterialTheme.typography.titleMedium, color = TextPrimary, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { onOpenPanel(null) }, modifier = Modifier.heightIn(min = 48.dp).testTag("panel_done")) {
-                            Text(stringResource(R.string.action_done), style = MaterialTheme.typography.labelLarge)
-                        }
+            AnimatedContent(
+                targetState = panel,
+                transitionSpec = {
+                    val up = initialState == null
+                    (slideInVertically(tween(220)) { if (up) it / 3 else 0 } + fadeIn(tween(180))) togetherWith fadeOut(tween(120))
+                },
+                label = "tools"
+            ) { open ->
+                if (open == null) {
+                    Column {
+                        timeline(Modifier.fillMaxWidth().height(lower))
+                        ToolBar(toolsFor(state.selection), onTool)
                     }
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                        if (panel == EditorPanel.MORE || panel == EditorPanel.CLIP_MORE) {
-                            MoreTools(moreTools(panel), state) { tool ->
-                                if (tool.panel == null) onOpenPanel(null)
-                                onTool(tool)
-                            }
-                        } else panelContent(panel)
-                    }
+                } else {
+                    PanelSheet(open, state, Modifier.fillMaxWidth().height(lower + ToolBarHeight), onOpenPanel, onTool, panelContent)
                 }
             }
         }
@@ -330,6 +351,35 @@ fun EditorLayout(
 }
 
 private val ToolBarHeight = 72.dp
+
+@Composable
+private fun PanelSheet(
+    panel: EditorPanel, state: StudioUiState, modifier: Modifier, onOpenPanel: (EditorPanel?) -> Unit, onTool: (Tool) -> Unit,
+    content: @Composable (EditorPanel) -> Unit
+) {
+    Column(modifier.background(StudioBackground)) {
+        HorizontalDivider(color = StudioHairline)
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(panel.title), style = MaterialTheme.typography.titleLarge, color = TextPrimary, modifier = Modifier.weight(1f))
+            Box(
+                Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { onOpenPanel(null) }.testTag("panel_done"),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(Modifier.size(36.dp).background(TextPrimary, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Check, stringResource(R.string.action_done), tint = Color.White, modifier = Modifier.size(22.dp))
+                }
+            }
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            if (panel == EditorPanel.MORE || panel == EditorPanel.CLIP_MORE) {
+                MoreTools(moreTools(panel), state) { tool ->
+                    if (tool.panel == null) onOpenPanel(null)
+                    onTool(tool)
+                }
+            } else content(panel)
+        }
+    }
+}
 
 @Composable
 private fun TopBar(title: String, canSave: Boolean, onBack: () -> Unit, onSave: () -> Unit, onRename: (String) -> Unit) {
@@ -376,13 +426,10 @@ private fun TopBar(title: String, canSave: Boolean, onBack: () -> Unit, onSave: 
 
 @Composable
 private fun EmptyProject(onAdd: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(24.dp)) {
-        Text(stringResource(R.string.empty_project), style = MaterialTheme.typography.bodyLarge, color = TextPrimary, textAlign = TextAlign.Center)
-        Button(onClick = onAdd, modifier = Modifier.heightIn(min = 48.dp)) {
-            Icon(Icons.Rounded.Add, null)
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.tool_add_clip))
-        }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(24.dp)) {
+        BrandMark(Modifier.size(64.dp), onDark = true)
+        Text(stringResource(R.string.empty_project), style = MaterialTheme.typography.titleLarge, color = Color.White, textAlign = TextAlign.Center)
+        BigButton(stringResource(R.string.tool_add_clip), onAdd, icon = Icons.Rounded.Add)
     }
 }
 
@@ -396,14 +443,14 @@ private fun Transport(
             HistoryButton(Icons.AutoMirrored.Rounded.Redo, stringResource(R.string.redo), state.canRedo, onRedo, "redo_button")
         }
         Box(
-            Modifier.size(48.dp).clip(CircleShape).background(if (state.clips.isEmpty()) StudioOutline else VideoBlue)
+            Modifier.size(48.dp).clip(CircleShape).background(if (state.clips.isEmpty()) StudioSurfaceBright else VideoBlue)
                 .clickable(enabled = state.clips.isNotEmpty(), role = Role.Button, onClick = onPlayPause).testTag("play_button"),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+            Crossfade(isPlaying, animationSpec = tween(150), label = "play") { playing -> Icon(
+                if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 stringResource(if (isPlaying) R.string.pause else R.string.play), tint = Color.White, modifier = Modifier.size(28.dp)
-            )
+            ) }
         }
         PlayTime(position, state.totalDurationMs, Modifier.weight(1f).padding(end = 8.dp))
     }
@@ -435,13 +482,13 @@ private fun ToolBar(tools: List<Tool>, onTool: (Tool) -> Unit) {
         // Large text gets room by scrolling sideways instead of being cut.
         val least = maxWidth / tools.size
         Row(Modifier.fillMaxSize().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-            tools.forEach { tool -> ToolButton(tool, stringResource(tool.label), Modifier.widthIn(min = least), onTool) }
+            tools.forEach { tool -> ToolButton(tool.icon, tool, stringResource(tool.label), Modifier.widthIn(min = least), onTool) }
         }
     }
 }
 
 @Composable
-private fun ToolButton(tool: Tool, label: String, modifier: Modifier, onTool: (Tool) -> Unit) {
+private fun ToolButton(icon: ImageVector, tool: Tool, label: String, modifier: Modifier, onTool: (Tool) -> Unit) {
     val tint = if (tool == Tool.DELETE) DangerRed else TextPrimary
     Column(
         modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { onTool(tool) }
@@ -449,9 +496,9 @@ private fun ToolButton(tool: Tool, label: String, modifier: Modifier, onTool: (T
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(tool.icon, null, tint = tint, modifier = Modifier.size(24.dp))
+        Icon(icon, null, tint = tint, modifier = Modifier.size(24.dp))
         Spacer(Modifier.height(4.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, color = tint, maxLines = 1)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = tint, maxLines = 2, textAlign = TextAlign.Center)
     }
 }
 
@@ -460,10 +507,14 @@ private fun MoreTools(tools: List<Tool>, state: StudioUiState, onTool: (Tool) ->
     val index = state.clips.indexOfFirst { it.id == state.selection?.id }
     val usable = tools.filter { (it != Tool.EARLIER || index > 0) && (it != Tool.LATER || index in 0 until state.clips.lastIndex) }
     usable.chunked(3).forEach { row ->
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             row.forEach { tool ->
                 val isMuted = tool == Tool.MUTE && state.clips.getOrNull(index)?.isMuted == true
-                ToolButton(tool, stringResource(if (isMuted) R.string.tool_unmute else tool.label), Modifier.weight(1f), onTool)
+                ToolButton(
+                    if (isMuted) Icons.AutoMirrored.Rounded.VolumeUp else tool.icon, tool,
+                    stringResource(if (isMuted) R.string.tool_unmute else tool.label),
+                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(StudioSurfaceHigh).heightIn(min = 76.dp), onTool
+                )
             }
             repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
         }
@@ -478,6 +529,17 @@ private fun EditorPanelContent(
     val project = state.project
     val selected = state.selection
     val clip: MediaClip? = project.clips.find { it.id == selected?.id }
+    // The filters and effects are shown on the clip that is on screen when the panel opens.
+    val assets = LocalContext.current.assets
+    var frame by remember { mutableStateOf<Bitmap?>(null) }
+    if (panel == EditorPanel.FILTERS || panel == EditorPanel.EFFECTS) {
+        LaunchedEffect(Unit) {
+            val shown = TimelineEditor.clipAt(project, position.value) ?: return@LaunchedEffect
+            frame = FilmstripCache.getRepresentativeThumbnail(
+                if (shown.isFreezeFrame) shown.freezeImagePath else shown.path, isImage = shown.isFreezeFrame
+            )
+        }
+    }
     when (panel) {
         EditorPanel.TEXT -> TextAndCaptionsPanel(
             onAddText = { text, style, color ->
@@ -511,10 +573,11 @@ private fun EditorPanelContent(
             onSetBackground = viewModel::setCanvasBackground
         )
         EditorPanel.FILTERS -> FiltersPanel(
-            state.filters, state.selectedFilterId, state.filterIntensity, viewModel::selectFilter, viewModel::setFilterIntensity
+            state.filters, state.selectedFilterId, state.filterIntensity, frame,
+            { picture, filter -> LookPreview.render(assets, picture, filter) }, viewModel::selectFilter, viewModel::setFilterIntensity
         )
         EditorPanel.ADJUST -> AdjustPanel(state.adjustments, viewModel::updateAdjustments, viewModel::resetAdjustments)
-        EditorPanel.EFFECTS -> EffectsPanel(state.effects, state.appliedEffects.size, viewModel::applyEffect, viewModel::clearEffects)
+        EditorPanel.EFFECTS -> EffectsPanel(state.effects, state.appliedEffects.size, frame, viewModel::applyEffect, viewModel::clearEffects)
         EditorPanel.OVERLAYS -> StickersAndPipPanel(viewModel::addSticker, viewModel::importPipMedia)
         EditorPanel.SPEED -> if (clip != null) {
             SpeedPanel(clip, { viewModel.setClipSpeed(clip.id, it) }, { viewModel.setClipSpeedCurve(clip.id, it) })

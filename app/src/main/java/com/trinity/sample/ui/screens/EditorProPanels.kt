@@ -20,10 +20,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -53,10 +56,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,10 +80,13 @@ import com.trinity.sample.data.model.SoundItem
 import com.trinity.sample.data.model.TextStylePreset
 import com.trinity.sample.data.repository.MediaUtils
 import com.trinity.sample.domain.engine.InterpolationEngine
+import com.trinity.sample.ui.components.BigButton
 import com.trinity.sample.ui.components.labelRes
 import com.trinity.sample.ui.theme.DangerRed
+import com.trinity.sample.ui.theme.SoundAmber
 import com.trinity.sample.ui.theme.SoundAmberText
 import com.trinity.sample.ui.theme.StudioOutline
+import com.trinity.sample.ui.theme.StudioStage
 import com.trinity.sample.ui.theme.StudioSurfaceHigh
 import com.trinity.sample.ui.theme.TextMuted
 import com.trinity.sample.ui.theme.TextPlum
@@ -158,6 +173,7 @@ fun TextAndCaptionsPanel(
                 onValueChange = { input = it },
                 placeholder = { Text(if (captionMode) stringResource(R.string.text_caption_hint) else stringResource(R.string.text_title_hint), fontSize = 13.sp, color = TextMuted) },
                 singleLine = true,
+                shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = TextPlum,
                     unfocusedBorderColor = StudioOutline,
@@ -173,7 +189,8 @@ fun TextAndCaptionsPanel(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = TextPlum, contentColor = Color.White),
                 shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.testTag("add_text_or_caption_button")
+                enabled = input.isNotBlank(),
+                modifier = Modifier.heightIn(min = 56.dp).testTag("add_text_or_caption_button")
             ) {
                 Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp))
                 Text(stringResource(R.string.add), fontWeight = FontWeight.Bold)
@@ -182,9 +199,8 @@ fun TextAndCaptionsPanel(
 
         if (!captionMode) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                TextStylePreset.entries.forEach { preset ->
-                    SelectablePill(stringResource(preset.labelRes), style == preset, TextPlum) { style = preset }
-                }
+                TextStylePreset.entries.forEach { preset -> StyleSample(preset, style == preset) { style = preset } }
+                Spacer(Modifier.width(4.dp))
                 listOf("#FFFFFF", "#FFB84D", "#FF3B5C", "#23BDB1", "#A78BFA").forEach { hex ->
                     Box(
                         modifier = Modifier
@@ -198,6 +214,33 @@ fun TextAndCaptionsPanel(
                     )
                 }
             }
+        }
+    }
+}
+
+/** The name of a title style, written in that style. */
+@Composable
+private fun StyleSample(preset: TextStylePreset, selected: Boolean, onClick: () -> Unit) {
+    val base = MaterialTheme.typography.titleSmall
+    Box(
+        Modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).background(StudioStage)
+            .border(3.dp, if (selected) VideoBlue else Color.Transparent, RoundedCornerShape(14.dp))
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick).padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        val label = stringResource(preset.labelRes)
+        when (preset) {
+            TextStylePreset.PILL -> Text(
+                label, style = base, color = TextPrimary,
+                modifier = Modifier.background(Color.White, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 3.dp)
+            )
+            TextStylePreset.OUTLINE -> Box {
+                val line = with(LocalDensity.current) { 3.dp.toPx() }
+                Text(label, style = base.copy(drawStyle = Stroke(width = line, join = StrokeJoin.Round)), color = Color.White)
+                Text(label, style = base, color = TextPrimary, modifier = Modifier.clearAndSetSemantics { })
+            }
+            TextStylePreset.NEON -> Text(label, style = base.copy(shadow = Shadow(Color(0xFFFF6BE6), blurRadius = 18f)), color = Color(0xFFFFD9F8))
+            TextStylePreset.SUBTITLE -> Text(label, style = base.copy(shadow = Shadow(Color.Black, Offset(0f, 2f), 6f)), color = Color.White)
         }
     }
 }
@@ -219,28 +262,20 @@ fun StickersAndPipPanel(onAddSticker: (String, String) -> Unit, onImportPip: (an
         "🌟" to "Star",
         "😎" to "Cool"
     )
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)
-        ) {
-            ToolActionChip(Icons.Outlined.AddPhotoAlternate, stringResource(R.string.add_picture_or_video), {
-                pipPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-            }, tint = VideoBlue, testTag = "action_add_pip")
-            palette.forEach { (glyph, label) ->
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(StudioSurfaceHigh)
-                        .border(1.dp, StudioOutline, RoundedCornerShape(12.dp))
-                        .clickable { onAddSticker(glyph, label) }
-                        .heightIn(min = 48.dp)
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Text(glyph, fontSize = 20.sp)
-                    Text(label, style = MaterialTheme.typography.labelSmall, color = TextMuted)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        BigButton(
+            stringResource(R.string.add_picture_or_video),
+            { pipPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+            Modifier.fillMaxWidth().testTag("action_add_pip"), Icons.Outlined.AddPhotoAlternate
+        )
+        palette.chunked(5).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { (glyph, label) ->
+                    Box(
+                        Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(14.dp)).background(StudioSurfaceHigh)
+                            .clickable(role = Role.Button) { onAddSticker(glyph, label) }.semantics { contentDescription = label },
+                        contentAlignment = Alignment.Center
+                    ) { Text(glyph, fontSize = 28.sp, modifier = Modifier.clearAndSetSemantics { }) }
                 }
             }
         }
@@ -283,15 +318,14 @@ fun KeyframesPanel(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)
         ) {
-            Icon(Icons.Rounded.Diamond, null, tint = SoundAmberText, modifier = Modifier.size(16.dp))
             Text(stringResource(R.string.animate_hint), style = MaterialTheme.typography.labelMedium, color = TextPrimary, modifier = Modifier.weight(1f))
             SelectablePill(stringResource(R.string.animate_pin), true, VideoBlue) {
                 onAddOrUpdateKeyframe(scale, offsetX, offsetY, rotation, opacity)
             }
         }
-        StudioLabeledSlider(stringResource(R.string.look_size), scale, 0.5f..2.4f, "%.2fx".format(scale), VideoBlue) { scale = it }
-        StudioLabeledSlider(stringResource(R.string.animate_sideways), offsetX, -0.45f..0.45f, "%+.0f%%".format(offsetX * 100), VideoBlue) { offsetX = it }
-        StudioLabeledSlider(stringResource(R.string.animate_up_down), offsetY, -0.45f..0.45f, "%+.0f%%".format(offsetY * 100), VideoBlue) { offsetY = it }
+        StudioLabeledSlider(stringResource(R.string.look_size), scale, 0.5f..2.4f, stringResource(R.string.percent, (scale * 100).toInt()), VideoBlue, neutral = 1f) { scale = it }
+        StudioLabeledSlider(stringResource(R.string.animate_sideways), offsetX, -0.45f..0.45f, signed(offsetX * 100, "%"), VideoBlue) { offsetX = it }
+        StudioLabeledSlider(stringResource(R.string.animate_up_down), offsetY, -0.45f..0.45f, signed(offsetY * 100, "%"), VideoBlue) { offsetY = it }
         StudioLabeledSlider(stringResource(R.string.animate_turn), rotation, -180f..180f, "${rotation.toInt()}°", VideoBlue) { rotation = it }
         StudioLabeledSlider(stringResource(R.string.look_opacity), opacity, 0f..1f, "${(opacity * 100).toInt()}%", VideoBlue) { opacity = it }
 
@@ -339,23 +373,28 @@ fun SoundPanel(
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) onStartVoice() else onShowMessage(context.getString(R.string.message_microphone_unavailable))
     }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp)
-        ) {
-            ToolActionChip(Icons.Outlined.MusicNote, stringResource(R.string.sound_add_music), onOpenMusicPicker, testTag = "audio_open_music")
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            BigButton(
+                stringResource(R.string.sound_add_music), onOpenMusicPicker, Modifier.weight(1f).testTag("audio_open_music"),
+                Icons.Outlined.MusicNote, SoundAmber, TextPrimary
+            )
             if (isRecordingVoice) {
-                ToolActionChip(Icons.Rounded.Stop, stringResource(R.string.sound_stop_voice), onStopVoice, tint = DangerRed, testTag = "audio_stop_voiceover")
+                BigButton(
+                    stringResource(R.string.sound_stop_voice), onStopVoice, Modifier.weight(1f).testTag("audio_stop_voiceover"),
+                    Icons.Rounded.Stop, DangerRed
+                )
             } else {
-                ToolActionChip(Icons.Rounded.Mic, stringResource(R.string.sound_record_voice), {
-                    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                    if (granted) onStartVoice() else permission.launch(Manifest.permission.RECORD_AUDIO)
-                }, testTag = "audio_start_voiceover")
+                BigButton(
+                    stringResource(R.string.sound_record_voice), {
+                        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                        if (granted) onStartVoice() else permission.launch(Manifest.permission.RECORD_AUDIO)
+                    }, Modifier.weight(1f).testTag("audio_start_voiceover"), Icons.Rounded.Mic, TextPlum
+                )
             }
         }
-        StudioLabeledSlider(stringResource(R.string.volume_video), originalVolume, 0f..1f, stringResource(R.string.percent, (originalVolume * 100).toInt()), VideoBlue, onOriginalVolumeChange)
-        StudioLabeledSlider(stringResource(R.string.volume_music), musicVolume, 0f..1f, stringResource(R.string.percent, (musicVolume * 100).toInt()), VideoBlue, onMusicVolumeChange)
+        StudioLabeledSlider(stringResource(R.string.volume_video), originalVolume, 0f..1f, stringResource(R.string.percent, (originalVolume * 100).toInt()), VideoBlue, onValueChange = onOriginalVolumeChange)
+        StudioLabeledSlider(stringResource(R.string.volume_music), musicVolume, 0f..1f, stringResource(R.string.percent, (musicVolume * 100).toInt()), SoundAmber, onValueChange = onMusicVolumeChange)
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp)
@@ -374,8 +413,8 @@ fun VolumePanel(sound: SoundItem, onUpdate: ((SoundItem) -> SoundItem) -> Unit) 
     @Composable
     fun seconds(ms: Long) = stringResource(R.string.seconds, "%.1f".format(ms / 1000f))
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        StudioLabeledSlider(stringResource(R.string.volume), sound.volume, 0f..1f, stringResource(R.string.percent, (sound.volume * 100).toInt()), VideoBlue) { v -> onUpdate { it.copy(volume = v) } }
-        StudioLabeledSlider(stringResource(R.string.fade_in), sound.fadeInMs.toFloat(), 0f..longest, seconds(sound.fadeInMs), VideoBlue) { v -> onUpdate { it.copy(fadeInMs = v.toLong()) } }
-        StudioLabeledSlider(stringResource(R.string.fade_out), sound.fadeOutMs.toFloat(), 0f..longest, seconds(sound.fadeOutMs), VideoBlue) { v -> onUpdate { it.copy(fadeOutMs = v.toLong()) } }
+        StudioLabeledSlider(stringResource(R.string.volume), sound.volume, 0f..1f, stringResource(R.string.percent, (sound.volume * 100).toInt()), SoundAmber) { v -> onUpdate { it.copy(volume = v) } }
+        StudioLabeledSlider(stringResource(R.string.fade_in), sound.fadeInMs.toFloat(), 0f..longest, seconds(sound.fadeInMs), SoundAmber) { v -> onUpdate { it.copy(fadeInMs = v.toLong()) } }
+        StudioLabeledSlider(stringResource(R.string.fade_out), sound.fadeOutMs.toFloat(), 0f..longest, seconds(sound.fadeOutMs), SoundAmber) { v -> onUpdate { it.copy(fadeOutMs = v.toLong()) } }
     }
 }

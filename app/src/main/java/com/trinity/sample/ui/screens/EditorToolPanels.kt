@@ -1,5 +1,7 @@
 package com.trinity.sample.ui.screens
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -7,8 +9,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -16,39 +19,41 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.trinity.sample.R
 import com.trinity.sample.data.model.AspectRatioPreset
 import com.trinity.sample.data.model.CanvasConfig
@@ -58,16 +63,22 @@ import com.trinity.sample.data.model.EffectPreset
 import com.trinity.sample.data.model.FilterPreset
 import com.trinity.sample.data.model.MediaClip
 import com.trinity.sample.data.model.SpeedCurvePreset
+import com.trinity.sample.ui.components.EffectPicture
+import com.trinity.sample.ui.components.PictureChoice
+import com.trinity.sample.ui.components.StudioIcons
+import com.trinity.sample.ui.components.StudioSlider
 import com.trinity.sample.ui.components.labelRes
 import com.trinity.sample.ui.components.useLabel
+import com.trinity.sample.ui.theme.DangerRed
 import com.trinity.sample.ui.theme.StudioOutline
-import com.trinity.sample.ui.theme.StudioSurfaceBright
 import com.trinity.sample.ui.theme.StudioSurfaceHigh
 import com.trinity.sample.ui.theme.TextMuted
 import com.trinity.sample.ui.theme.TextPrimary
 import com.trinity.sample.ui.theme.TextSecondary
 import com.trinity.sample.ui.theme.VideoBlue
+import com.trinity.sample.ui.theme.VideoBlueContainer
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Speed of one clip. The rest of a clip's tools are in the bottom bar. */
 @Composable
@@ -126,30 +137,36 @@ fun CanvasPanel(
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp)
         ) {
             AspectRatioPreset.entries.forEach { preset ->
                 val selected = config.aspectRatio == preset
+                val ink = if (selected) VideoBlue else TextPrimary
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) VideoBlue.copy(alpha = 0.2f) else StudioSurfaceHigh)
-                        .border(1.dp, if (selected) VideoBlue else StudioOutline, RoundedCornerShape(12.dp))
-                        .clickable { onSetAspectRatio(preset) }
-                        .heightIn(min = 56.dp)
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (selected) VideoBlueContainer else StudioSurfaceHigh)
+                        .border(2.dp, if (selected) VideoBlue else Color.Transparent, RoundedCornerShape(14.dp))
+                        .selectable(selected = selected, role = Role.RadioButton) { onSetAspectRatio(preset) }
+                        .widthIn(min = 76.dp)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
                         .testTag("canvas_ratio_${preset.name.lowercase()}")
                 ) {
-                    Text(if (preset == AspectRatioPreset.ORIGINAL) stringResource(preset.useLabel) else preset.label, style = MaterialTheme.typography.labelLarge, color = if (selected) VideoBlue else TextPrimary)
-                    if (preset != AspectRatioPreset.ORIGINAL) Text(stringResource(preset.useLabel), style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                    Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                        val ratio = preset.ratio
+                        if (ratio == null) Icon(StudioIcons.Clip, null, tint = ink, modifier = Modifier.size(26.dp))
+                        else Box(Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = ratio < 1f).border(2.dp, ink, RoundedCornerShape(4.dp)))
+                    }
+                    Text(stringResource(preset.useLabel), style = MaterialTheme.typography.labelMedium, color = ink)
+                    Text(preset.ratio?.let { preset.label }.orEmpty(), style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                 }
             }
         }
 
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
         ) {
             CanvasScaleMode.entries.forEach { mode ->
                 val selected = config.scaleMode == mode
@@ -158,9 +175,9 @@ fun CanvasPanel(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) VideoBlue.copy(alpha = 0.22f) else StudioSurfaceHigh)
-                        .border(1.dp, if (selected) VideoBlue else StudioOutline, RoundedCornerShape(12.dp))
-                        .clickable { onSetScaleMode(mode) }
+                        .background(if (selected) VideoBlueContainer else StudioSurfaceHigh)
+                        .border(2.dp, if (selected) VideoBlue else Color.Transparent, RoundedCornerShape(12.dp))
+                        .selectable(selected = selected, role = Role.RadioButton) { onSetScaleMode(mode) }
                         .heightIn(min = 48.dp)
                         .padding(vertical = 14.dp)
                         .testTag("canvas_mode_${mode.name.lowercase()}")
@@ -213,56 +230,43 @@ fun CanvasPanel(
     }
 }
 
+/** [frame] is a picture from the user's own video, so every choice shows its real result. */
 @Composable
 fun FiltersPanel(
     filters: List<FilterPreset>,
     selectedFilterId: String,
     intensity: Float,
+    frame: Bitmap?,
+    renderPreview: suspend (Bitmap, FilterPreset) -> Bitmap?,
     onSelectFilter: (String) -> Unit,
     onIntensityChange: (Float) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        if (selectedFilterId != "original") {
-            StudioLabeledSlider(stringResource(R.string.filter_strength), intensity, 0f..1f, "${(intensity * 100).toInt()}%", VideoBlue, onIntensityChange)
-        }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        LazyRow(
+            state = rememberLazyListState(filters.indexOfFirst { it.id == selectedFilterId }.minus(1).coerceAtLeast(0)),
+            horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(horizontal = 12.dp)
         ) {
-            filters.forEach { filter ->
-                val selected = filter.id == selectedFilterId
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.width(68.dp).clickable { onSelectFilter(filter.id) }.testTag("filter_card_${filter.id}")
+            items(filters, key = { it.id }) { filter ->
+                val isNone = filter.id == "original"
+                var picture by remember(filter.id, frame) { mutableStateOf<Bitmap?>(null) }
+                LaunchedEffect(filter.id, frame) {
+                    if (frame != null) picture = if (isNone) frame else renderPreview(frame, filter)
+                }
+                PictureChoice(
+                    label = if (isNone) stringResource(R.string.filter_none) else filter.name, selected = filter.id == selectedFilterId,
+                    onClick = { onSelectFilter(filter.id) }, modifier = Modifier.testTag("filter_card_${filter.id}")
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(64.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(StudioSurfaceBright)
-                            .border(2.dp, if (selected) VideoBlue else StudioOutline, RoundedCornerShape(14.dp))
-                    ) {
-                        if (filter.thumbnailAssetPath != null) {
-                            AsyncImage(
-                                model = filter.thumbnailAssetPath,
-                                contentDescription = filter.name,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            Text(stringResource(R.string.filter_none), style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                        }
-                        if (selected) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(22.dp).background(VideoBlue, CircleShape)) {
-                                Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(14.dp))
-                            }
-                        }
+                    picture?.let {
+                        Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     }
-                    Text(filter.name, style = MaterialTheme.typography.labelSmall, color = if (selected) VideoBlue else TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+        }
+        if (selectedFilterId != "original") {
+            StudioLabeledSlider(
+                stringResource(R.string.filter_strength), intensity, 0f..1f,
+                stringResource(R.string.percent, (intensity * 100).toInt()), VideoBlue, onValueChange = onIntensityChange
+            )
         }
     }
 }
@@ -271,45 +275,24 @@ fun FiltersPanel(
 fun EffectsPanel(
     effects: List<EffectPreset>,
     appliedCount: Int,
+    frame: Bitmap?,
     onApplyEffect: (EffectPreset) -> Unit,
     onClearEffects: () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)
-        ) {
-            Text(stringResource(R.string.effects_hint), style = MaterialTheme.typography.labelSmall, color = TextMuted, modifier = Modifier.weight(1f))
-            if (appliedCount > 0) {
-                SelectablePill(stringResource(R.string.effects_clear), false, VideoBlue, onClearEffects)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+            items(effects, key = { it.id }) { fx ->
+                PictureChoice(fx.name, selected = false, onClick = { onApplyEffect(fx) }, modifier = Modifier.testTag("effect_card_${fx.id}")) {
+                    EffectPicture(fx.effectType, frame?.asImageBitmap(), Modifier.fillMaxSize())
+                }
             }
         }
         Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp)
         ) {
-            effects.forEach { fx ->
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.width(72.dp).clickable { onApplyEffect(fx) }.testTag("effect_card_${fx.id}")
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(64.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Brush.linearGradient(listOf(fx.accentColor.copy(alpha = 0.48f), StudioSurfaceHigh)))
-                            .border(1.dp, fx.accentColor.copy(alpha = 0.85f), RoundedCornerShape(14.dp))
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(20.dp))
-                                                    }
-                    }
-                    Text(fx.name, style = MaterialTheme.typography.labelSmall, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
+            Text(stringResource(R.string.effects_hint), style = MaterialTheme.typography.bodyMedium, color = TextSecondary, modifier = Modifier.weight(1f))
+            if (appliedCount > 0) ToolActionChip(Icons.Outlined.DeleteOutline, stringResource(R.string.effects_clear), onClearEffects, tint = DangerRed)
         }
     }
 }
@@ -321,25 +304,18 @@ fun AdjustPanel(
     onReset: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
-            Spacer(Modifier.weight(1f))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onReset).heightIn(min = 48.dp).padding(horizontal = 8.dp)
-            ) {
-                Icon(Icons.Outlined.Refresh, null, tint = VideoBlue, modifier = Modifier.size(14.dp))
-                Text(stringResource(R.string.reset), style = MaterialTheme.typography.labelSmall, color = VideoBlue)
-            }
-        }
-        StudioLabeledSlider(stringResource(R.string.adjust_brightness), adjustments.brightness, -0.45f..0.45f, "%+.0f".format(adjustments.brightness * 100), VideoBlue) { v -> onUpdate { it.copy(brightness = v) } }
-        StudioLabeledSlider(stringResource(R.string.adjust_contrast), adjustments.contrast, 0.6f..1.6f, "%.2f".format(adjustments.contrast), VideoBlue) { v -> onUpdate { it.copy(contrast = v) } }
-        StudioLabeledSlider(stringResource(R.string.adjust_saturation), adjustments.saturation, 0f..2f, "%.2f".format(adjustments.saturation), VideoBlue) { v -> onUpdate { it.copy(saturation = v) } }
-        StudioLabeledSlider(stringResource(R.string.adjust_warmth), adjustments.warmth, -0.5f..0.5f, "%+.0f".format(adjustments.warmth * 100), VideoBlue) { v -> onUpdate { it.copy(warmth = v) } }
+        StudioLabeledSlider(stringResource(R.string.adjust_brightness), adjustments.brightness, -0.45f..0.45f, signed(adjustments.brightness * 100), VideoBlue) { v -> onUpdate { it.copy(brightness = v) } }
+        StudioLabeledSlider(stringResource(R.string.adjust_contrast), adjustments.contrast, 0.6f..1.6f, signed((adjustments.contrast - 1f) * 100), VideoBlue, neutral = 1f) { v -> onUpdate { it.copy(contrast = v) } }
+        StudioLabeledSlider(stringResource(R.string.adjust_saturation), adjustments.saturation, 0f..2f, signed((adjustments.saturation - 1f) * 100), VideoBlue, neutral = 1f) { v -> onUpdate { it.copy(saturation = v) } }
+        StudioLabeledSlider(stringResource(R.string.adjust_warmth), adjustments.warmth, -0.5f..0.5f, signed(adjustments.warmth * 100), VideoBlue) { v -> onUpdate { it.copy(warmth = v) } }
         StudioLabeledSlider(stringResource(R.string.adjust_vignette), adjustments.vignette, 0f..0.8f, "${(adjustments.vignette * 100).toInt()}%", VideoBlue) { v -> onUpdate { it.copy(vignette = v) } }
         StudioLabeledSlider(stringResource(R.string.adjust_sharpen), adjustments.sharpen, 0f..1f, "${(adjustments.sharpen * 100).toInt()}%", VideoBlue) { v -> onUpdate { it.copy(sharpen = v) } }
+        Box(Modifier.padding(horizontal = 16.dp)) { ToolActionChip(Icons.Outlined.Refresh, stringResource(R.string.reset), onReset) }
     }
 }
+
+/** "+12", "-5" or a plain "0". */
+fun signed(value: Float, unit: String = ""): String = value.roundToInt().let { if (it > 0) "+$it$unit" else "$it$unit" }
 
 /** The last call of a drag on a slider goes through this, so that one drag is one undo step. */
 val LocalEndGesture = staticCompositionLocalOf { {} }
@@ -351,21 +327,15 @@ fun StudioLabeledSlider(
     range: ClosedFloatingPointRange<Float>,
     displayValue: String,
     accent: Color,
+    neutral: Float = 0f,
     onValueChange: (Float) -> Unit
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = TextPrimary, modifier = Modifier.width(92.dp))
-        Slider(
-            value = value.coerceIn(range.start, range.endInclusive),
-            onValueChange = onValueChange,
-            onValueChangeFinished = LocalEndGesture.current,
-            valueRange = range,
-            colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent, inactiveTrackColor = StudioSurfaceBright),
-            modifier = Modifier.weight(1f).semantics { contentDescription = label }
-        )
+        StudioSlider(value, range, accent, label, onValueChange, LocalEndGesture.current, Modifier.weight(1f), neutral)
         Text(
-            displayValue, style = MaterialTheme.typography.labelMedium, color = TextSecondary, textAlign = TextAlign.End,
-            modifier = Modifier.widthIn(min = 48.dp)
+            displayValue, style = MaterialTheme.typography.labelMedium, color = TextSecondary, textAlign = TextAlign.End, maxLines = 1,
+            modifier = Modifier.widthIn(min = 52.dp)
         )
     }
 }

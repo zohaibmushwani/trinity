@@ -30,7 +30,7 @@ object Gallery {
                 val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "Trinity")
                 dir.mkdirs()
                 @Suppress("DEPRECATION")
-                put(MediaStore.Video.Media.DATA, File(dir, file.name).path)
+                put(MediaStore.Video.Media.DATA, freeFile(dir, file.nameWithoutExtension).path)
             }
         }
         val uri = runCatching { resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) }.getOrNull() ?: return false
@@ -45,4 +45,11 @@ object Gallery {
             false
         }
     }
+}
+
+/** A video file in [dir] named after [title], with a number when that name is taken. */
+fun freeFile(dir: File, title: String): File {
+    val name = title.map { if (it.isISOControl() || it in "/\\:*?\"<>|") ' ' else it }.joinToString("")
+        .replace(Regex("\\s+"), " ").trim(' ', '.').take(40).trim().ifEmpty { "Trinity" }
+    return generateSequence(1) { it + 1 }.map { File(dir, if (it == 1) "$name.mp4" else "$name $it.mp4") }.first { !it.exists() }
 }

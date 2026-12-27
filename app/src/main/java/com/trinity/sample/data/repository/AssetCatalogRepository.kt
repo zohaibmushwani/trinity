@@ -117,7 +117,6 @@ class AssetCatalogRepository(private val context: Context) {
             id = "original",
             name = "Original",
             folderName = "",
-            thumbnailAssetPath = null,
             lutAssetPath = null,
             defaultIntensity = 1.0f
         )
@@ -140,7 +139,6 @@ class AssetCatalogRepository(private val context: Context) {
                 id = folder,
                 name = info.first,
                 folderName = folder,
-                thumbnailAssetPath = "file:///android_asset/filter/$folder/thumbnail.jpg",
                 lutAssetPath = verifiedLut,
                 defaultIntensity = config?.intensity ?: 1.0f,
                 contrast = g.contrast,

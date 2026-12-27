@@ -15,8 +15,7 @@ enum class RecordSpeed(val multiplier: Float, val label: String) {
 
 enum class FlashOption(val label: String) {
     OFF("Off"),
-    ON("On"),
-    AUTO("Auto")
+    ON("On")
 }
 
 enum class CountdownOption(val seconds: Int, val label: String) {
@@ -290,7 +289,6 @@ data class FilterPreset(
     val id: String,
     val name: String,
     val folderName: String,
-    val thumbnailAssetPath: String?,
     val lutAssetPath: String? = null,
     val defaultIntensity: Float = 1.0f,
     val contrast: Float = 1f,

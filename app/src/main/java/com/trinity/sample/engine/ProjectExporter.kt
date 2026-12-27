@@ -11,6 +11,7 @@ import com.trinity.sample.data.model.ExportProfile
 import com.trinity.sample.data.model.FilterPreset
 import com.trinity.sample.data.repository.ExportResult
 import com.trinity.sample.data.repository.Gallery
+import com.trinity.sample.data.repository.freeFile
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -29,7 +30,7 @@ class ProjectExporter(private val context: Context, private val pcmCache: PcmCac
 
     /** [onProgress] gets 0..1. Cancelling the coroutine stops at once and removes the file. */
     suspend fun export(
-        project: EditorSnapshot, filters: List<FilterPreset>, profile: ExportProfile, onProgress: (Float) -> Unit
+        project: EditorSnapshot, title: String, filters: List<FilterPreset>, profile: ExportProfile, onProgress: (Float) -> Unit
     ): Result<ExportResult> {
         val dir = File(context.filesDir, "exports").apply { mkdirs() }
         // Not named .mp4 until finished, so that a half-made file never shows up in the list.
@@ -42,7 +43,7 @@ class ProjectExporter(private val context: Context, private val pcmCache: PcmCac
             val plan = withContext(executor.asCoroutineDispatcher()) {
                 encode(project, filters, profile, mix, pcm, part, onProgress)
             }
-            val file = File(dir, "trinity_${System.currentTimeMillis()}.mp4")
+            val file = freeFile(dir, title)
             if (!part.renameTo(file)) throw IOException("Could not store the finished video")
             val inGallery = profile.saveCopyToGallery && Gallery.addVideo(context, file)
             Result.success(ExportResult(file.absolutePath, file.length(), plan.durationMs, inGallery))

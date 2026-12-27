@@ -1,7 +1,9 @@
 package com.trinity.sample.ui.screens
 
 import android.Manifest
+import android.app.Activity
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.ViewGroup
@@ -22,62 +24,18 @@ import androidx.camera.video.Recording
 import androidx.camera.video.VideoCapture
 import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.PreviewView
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.automirrored.rounded.Backspace
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Cameraswitch
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.FaceRetouchingNatural
-import androidx.compose.material.icons.rounded.FlashAuto
-import androidx.compose.material.icons.rounded.FlashOff
-import androidx.compose.material.icons.rounded.FlashOn
-import androidx.compose.material.icons.rounded.GridOn
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.MicOff
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.VideoLibrary
-import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -88,44 +46,33 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
 import com.trinity.sample.R
 import com.trinity.sample.data.model.CountdownOption
 import com.trinity.sample.data.model.FlashOption
 import com.trinity.sample.data.model.RecordSpeed
 import com.trinity.sample.data.model.VideoResolutionPreset
 import com.trinity.sample.data.repository.MediaUtils
-import com.trinity.sample.ui.components.FilterPresetStrip
+import com.trinity.sample.engine.LookPreview
 import com.trinity.sample.ui.components.FilterTintOverlay
 import com.trinity.sample.ui.components.RuleOfThirdsGrid
-import com.trinity.sample.ui.components.SegmentedRecordProgressBar
-import com.trinity.sample.ui.components.TimecodeBadge
+import com.trinity.sample.ui.theme.StudioBackground
+import com.trinity.sample.ui.theme.StudioStage
 import com.trinity.sample.ui.viewmodel.StudioViewModel
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -185,7 +132,7 @@ fun RecordScreen(
     var countdownRemaining by remember { mutableIntStateOf(0) }
 
     var showFiltersSheet by remember { mutableStateOf(false) }
-    var showBeautySheet by remember { mutableStateOf(false) }
+    var filterFrame by remember { mutableStateOf<Bitmap?>(null) }
     var showConfigSheet by remember { mutableStateOf(false) }
     var focusPoint by remember { mutableStateOf<Offset?>(null) }
 
@@ -330,12 +277,33 @@ fun RecordScreen(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        if (hasCameraPermission && !cameraUnavailable) {
+    val importVideo = { videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
+    val canRecord = hasCameraPermission && !cameraUnavailable
+    val actions = object : RecordActions {
+        override fun back() = onBackToHub()
+        override fun music() = onOpenMusic()
+        override fun flip() = viewModel.toggleCameraFacing()
+        override fun flash() = viewModel.cycleFlash()
+        override fun timer() = viewModel.cycleCountdown()
+        override fun filters() {
+            // The filters are shown on what the camera sees now.
+            filterFrame = previewView.bitmap
+            showFiltersSheet = true
+        }
+        override fun mic() = viewModel.toggleMute()
+        override fun settings() {
+            showConfigSheet = true
+        }
+        override fun speed(speed: RecordSpeed) = viewModel.setRecordSpeed(speed)
+        override fun import() = importVideo()
+        override fun deleteLast() = viewModel.deleteLastRecordedClip()
+        override fun edit() = onOpenEditor()
+        override fun shutter() = toggleRecording()
+    }
+
+    LightStatusBarIcons()
+    Box(Modifier.fillMaxSize().background(StudioStage)) {
+        if (canRecord) {
             AndroidView(
                 factory = {
                     previewView.setOnTouchListener { _, event ->
@@ -354,375 +322,57 @@ fun RecordScreen(
                 modifier = Modifier.fillMaxSize()
             )
             FilterTintOverlay(filter = state.selectedFilter, intensity = state.filterIntensity)
-            if (state.beautyLevel > 0.05f) {
-                Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = state.beautyLevel * 0.07f)))
-            }
-            if (state.showGridGuide) {
-                RuleOfThirdsGrid()
+            if (state.showGridGuide) RuleOfThirdsGrid()
+            focusPoint?.let { point ->
+                val half = with(LocalDensity.current) { 36.dp.toPx() }
+                Box(
+                    Modifier.absoluteOffset { IntOffset((point.x - half).roundToInt(), (point.y - half).roundToInt()) }
+                        .size(72.dp).border(2.dp, Color.White, RoundedCornerShape(16.dp))
+                )
             }
         } else {
-            val previewPainter = if (LocalInspectionMode.current) painterResource(R.drawable.img_camera_backdrop) else null
-            AsyncImage(
-                model = R.drawable.img_camera_backdrop,
-                contentDescription = null,
-                placeholder = previewPainter,
-                error = previewPainter,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            Surface(
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                shape = RoundedCornerShape(24.dp),
-                tonalElevation = 8.dp,
-                modifier = Modifier.align(Alignment.Center).padding(horizontal = 28.dp)
-            ) {
-                Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(
-                        modifier = Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Rounded.Videocam, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        text = stringResource(if (cameraUnavailable) R.string.label_camera_unavailable else R.string.label_camera_permission_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(if (cameraUnavailable) R.string.label_camera_unavailable_body else R.string.label_camera_permission_body),
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(18.dp))
-                    if (!cameraUnavailable) {
-                        Button(
-                            onClick = { permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) },
-                            modifier = Modifier.fillMaxWidth().testTag("grant_camera_button")
-                        ) {
-                            Text(stringResource(R.string.action_grant_camera))
-                        }
-                        Spacer(Modifier.height(10.dp))
-                    }
-                    OutlinedButton(
-                        onClick = { videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
-                        modifier = Modifier.fillMaxWidth().testTag("import_video_card_button")
-                    ) {
-                        Icon(Icons.Rounded.VideoLibrary, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.action_import_library))
-                    }
-                }
-            }
-        }
-
-        // Countdown Overlay
-        if (countdownRemaining > 0) {
-            Box(
-                modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = countdownRemaining.toString(),
-                    fontSize = 112.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
-            }
-        }
-
-        // Top scrim
-        Box(
-            modifier = Modifier.fillMaxWidth().height(140.dp).background(
-                Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent))
-            )
-        )
-
-        focusPoint?.let { offset ->
-            Box(
-                modifier = Modifier
-                    .offset { IntOffset((offset.x - 36f).roundToInt(), (offset.y - 36f).roundToInt()) }
-                    .size(72.dp)
-                    .border(2.dp, MaterialTheme.colorScheme.secondary, RoundedCornerShape(10.dp))
+            CameraNeeded(
+                isMissing = cameraUnavailable,
+                onAllow = { permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) },
+                onImport = importVideo
             )
         }
-
-        // Top controls
-        Column(
-            modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            SegmentedRecordProgressBar(
-                clips = state.clips,
-                activeRecordingMs = activeRecordingMs,
-                maxDurationMs = state.exportProfile.maxRecordDurationMs,
-                modifier = Modifier.padding(horizontal = 4.dp)
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                IconButton(onClick = onBackToHub, modifier = Modifier.testTag("record_back_button")) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back), tint = Color.White)
-                }
-
-                Surface(
-                    onClick = onOpenMusic,
-                    color = if (state.selectedMusic != null) MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.92f)
-                    else Color.Black.copy(alpha = 0.56f),
-                    shape = CircleShape,
-                    modifier = Modifier.testTag("music_pill_button")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            Icons.Rounded.MusicNote,
-                            contentDescription = stringResource(R.string.cd_pick_music),
-                            tint = if (state.selectedMusic != null) MaterialTheme.colorScheme.tertiary else Color.White,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = state.selectedMusic?.title ?: stringResource(R.string.label_add_sound),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                TimecodeBadge(
-                    currentMs = state.totalDurationMs + activeRecordingMs,
-                    totalMs = state.exportProfile.maxRecordDurationMs
-                )
-            }
-        }
-
-        // Right vertical tool rail
-        Column(
-            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            RailToolButton(Icons.Rounded.Cameraswitch, stringResource(R.string.label_flip), stringResource(R.string.cd_flip_camera), { viewModel.toggleCameraFacing() }, "flip_camera_button")
-            RailToolButton(
-                when (state.flashOption) {
-                    FlashOption.OFF -> Icons.Rounded.FlashOff
-                    FlashOption.ON -> Icons.Rounded.FlashOn
-                    FlashOption.AUTO -> Icons.Rounded.FlashAuto
-                },
-                state.flashOption.label,
-                stringResource(R.string.cd_toggle_flash),
-                { viewModel.cycleFlash() },
-                "flash_button",
-                active = state.flashOption != FlashOption.OFF
-            )
-            RailToolButton(Icons.Rounded.Timer, state.countdownOption.label, stringResource(R.string.cd_timer), { viewModel.cycleCountdown() }, "timer_button", active = state.countdownOption != CountdownOption.OFF)
-            RailToolButton(Icons.Rounded.GridOn, stringResource(R.string.label_grid), stringResource(R.string.cd_grid), { viewModel.toggleGridGuide() }, "grid_button", active = state.showGridGuide)
-            RailToolButton(Icons.Rounded.AutoAwesome, stringResource(R.string.label_filters), stringResource(R.string.cd_filters), { showFiltersSheet = true }, "filters_button", active = state.selectedFilterId != "original")
-            RailToolButton(Icons.Rounded.FaceRetouchingNatural, stringResource(R.string.label_smooth), stringResource(R.string.cd_beauty), { showBeautySheet = true }, "beauty_button", active = state.beautyLevel > 0.05f)
-            RailToolButton(if (state.isMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic, stringResource(if (state.isMuted) R.string.label_muted else R.string.label_mic), stringResource(R.string.cd_mute_audio), { viewModel.toggleMute() }, "mute_button", active = state.isMuted)
-            RailToolButton(Icons.Rounded.Tune, stringResource(R.string.label_config), stringResource(R.string.cd_camera_config), { showConfigSheet = true }, "config_button")
-        }
-
-        // Bottom scrim
-        Box(
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(230.dp).background(
-                Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)))
-            )
-        )
-
-        // Bottom controls
-        Column(
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Surface(color = Color.Black.copy(alpha = 0.52f), shape = RoundedCornerShape(16.dp)) {
-                Row(modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    RecordSpeed.entries.forEach { speed ->
-                        val selected = speed == state.recordSpeed
-                        Surface(
-                            onClick = { viewModel.setRecordSpeed(speed) },
-                            color = if (selected) Color.White else Color.Transparent,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.testTag("speed_${speed.label}")
-                        ) {
-                            Text(
-                                text = speed.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) Color.Black else Color.White.copy(alpha = 0.82f),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(18.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                        .testTag("import_video_button")
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color.White.copy(alpha = 0.16f))
-                            .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(14.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Rounded.VideoLibrary, stringResource(R.string.cd_import_video), tint = Color.White, modifier = Modifier.size(22.dp))
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text(stringResource(R.string.label_import), style = MaterialTheme.typography.labelMedium, color = Color.White)
-                }
-
-                val innerSize by animateDpAsState(if (isRecording) 30.dp else 62.dp, label = "shutter_size")
-                val innerCorner by animateDpAsState(if (isRecording) 8.dp else 31.dp, label = "shutter_corner")
-                val ringScale by animateFloatAsState(if (isRecording) 1.12f else 1.0f, label = "ring_scale")
-
-                Box(
-                    modifier = Modifier
-                        .size(84.dp)
-                        .scale(ringScale)
-                        .clip(CircleShape)
-                        .border(4.dp, if (countdownRemaining > 0) MaterialTheme.colorScheme.secondary else Color.White, CircleShape)
-                        .clickable { toggleRecording() }
-                        .testTag("record_shutter_button"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(innerSize)
-                            .clip(RoundedCornerShape(innerCorner))
-                            .background(MaterialTheme.colorScheme.primary)
-                    )
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    AnimatedVisibility(visible = state.clips.isNotEmpty() && !isRecording, enter = fadeIn(), exit = fadeOut()) {
-                        IconButton(onClick = { viewModel.deleteLastRecordedClip() }, modifier = Modifier.testTag("delete_last_clip_button")) {
-                            Icon(Icons.AutoMirrored.Rounded.Backspace, stringResource(R.string.cd_delete_segment), tint = Color.White, modifier = Modifier.size(22.dp))
-                        }
-                    }
-
-                    Surface(
-                        onClick = onOpenEditor,
-                        color = if (state.clips.isNotEmpty()) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.16f),
-                        shape = CircleShape,
-                        modifier = Modifier.testTag("open_editor_button")
-                    ) {
-                        Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = if (state.clips.isNotEmpty()) "${stringResource(R.string.label_edit)} (${state.clips.size})" else stringResource(R.string.label_edit),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = Color.White
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, stringResource(R.string.cd_next_editor), tint = Color.White, modifier = Modifier.size(16.dp))
-                        }
-                    }
-                }
-            }
-        }
+        RecordControls(state, isRecording, countdownRemaining > 0, activeRecordingMs, canRecord, actions)
+        if (countdownRemaining > 0) Countdown(countdownRemaining)
     }
 
     if (showFiltersSheet) {
-        ModalBottomSheet(onDismissRequest = { showFiltersSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surface) {
-            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 20.dp)) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.label_filters), style = MaterialTheme.typography.titleLarge)
-                    IconButton(onClick = { showFiltersSheet = false }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_done)) }
-                }
-                FilterPresetStrip(state.filters, state.selectedFilterId, state.filterIntensity, { viewModel.selectFilter(it) }, { viewModel.setFilterIntensity(it) })
+        ModalBottomSheet({ showFiltersSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = StudioBackground) {
+            Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+                SheetTitle(stringResource(R.string.label_filters))
+                FiltersPanel(
+                    state.filters, state.selectedFilterId, state.filterIntensity, filterFrame,
+                    { picture, filter -> LookPreview.render(context.assets, picture, filter) }, viewModel::selectFilter, viewModel::setFilterIntensity
+                )
             }
         }
     }
-
-    if (showBeautySheet) {
-        ModalBottomSheet(onDismissRequest = { showBeautySheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surface) {
-            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                Text(stringResource(R.string.label_beauty_level), style = MaterialTheme.typography.titleMedium)
-                Slider(value = state.beautyLevel, onValueChange = { viewModel.setBeautyLevel(it) })
-                Spacer(Modifier.height(10.dp))
-                Text("${stringResource(R.string.label_zoom)} (${(state.zoomFraction * 100).toInt()}%)", style = MaterialTheme.typography.titleMedium)
-                Slider(value = state.zoomFraction, onValueChange = { viewModel.setZoomFraction(it) }, colors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.secondary, activeTrackColor = MaterialTheme.colorScheme.secondary))
-                Spacer(Modifier.height(10.dp))
-                Text(stringResource(R.string.label_exposure), style = MaterialTheme.typography.titleMedium)
-                Slider(value = state.exposureFraction, onValueChange = { viewModel.setExposureFraction(it) })
-                Spacer(Modifier.height(16.dp))
-            }
-        }
-    }
-
     if (showConfigSheet) {
-        ModalBottomSheet(onDismissRequest = { showConfigSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surface) {
-            val profile = state.exportProfile
-            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text(stringResource(R.string.label_config), style = MaterialTheme.typography.titleLarge)
-                Column {
-                    Text(stringResource(R.string.label_duration), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(15_000L to "15s", 30_000L to "30s", 60_000L to "60s").forEach { (ms, label) ->
-                            FilterChip(selected = profile.maxRecordDurationMs == ms, onClick = { viewModel.updateExportProfile { it.copy(maxRecordDurationMs = ms) } }, label = { Text(label) })
-                        }
-                    }
-                }
-                Column {
-                    Text(stringResource(R.string.label_resolution), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        VideoResolutionPreset.entries.forEach { preset ->
-                            FilterChip(selected = profile.resolution == preset, onClick = { viewModel.updateExportProfile { it.copy(resolution = preset) } }, label = { Text(preset.label) })
-                        }
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.label_hardware_encode), style = MaterialTheme.typography.bodyLarge)
-                    Switch(checked = profile.hardwareEncode, onCheckedChange = { c -> viewModel.updateExportProfile { it.copy(hardwareEncode = c) } })
-                }
-                Spacer(Modifier.height(8.dp))
+        ModalBottomSheet({ showConfigSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = StudioBackground) {
+            Box(Modifier.navigationBarsPadding()) {
+                RecordSettings(state, viewModel::toggleGridGuide, viewModel::setZoomFraction, viewModel::setExposureFraction, viewModel::updateExportProfile)
             }
         }
     }
 }
 
+/** White clock and battery over the camera, and dark ones again on the next screen. */
 @Composable
-private fun RailToolButton(
-    icon: ImageVector,
-    label: String,
-    contentDescription: String,
-    onClick: () -> Unit,
-    testTag: String,
-    active: Boolean = false
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 2.dp).testTag(testTag)
-    ) {
-        Box(
-            modifier = Modifier.size(42.dp).clip(CircleShape).background(if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.42f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(imageVector = icon, contentDescription = contentDescription, tint = Color.White, modifier = Modifier.size(20.dp))
+private fun LightStatusBarIcons() {
+    val view = LocalView.current
+    val window = (LocalContext.current as? Activity)?.window ?: return
+    DisposableEffect(window) {
+        val bars = WindowCompat.getInsetsController(window, view)
+        bars.isAppearanceLightStatusBars = false
+        bars.isAppearanceLightNavigationBars = false
+        onDispose {
+            bars.isAppearanceLightStatusBars = true
+            bars.isAppearanceLightNavigationBars = true
         }
-        Text(text = label, style = MaterialTheme.typography.labelMedium, color = Color.White, maxLines = 1)
     }
 }

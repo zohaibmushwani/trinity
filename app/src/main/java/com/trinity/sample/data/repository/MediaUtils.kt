@@ -37,7 +37,7 @@ object MediaUtils {
         val kb = bytes / 1024.0
         if (kb < 1024.0) return "%.1f KB".format(kb)
         val mb = kb / 1024.0
-        return "%.2f MB".format(mb)
+        return (if (mb < 10) "%.1f MB" else "%.0f MB").format(mb)
     }
 
     fun getAudioDurationMs(path: String): Long {

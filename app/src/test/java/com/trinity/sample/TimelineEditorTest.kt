@@ -226,4 +226,14 @@ class TimelineEditorTest {
         assertFalse(history.canUndo)
         assertEquals(20, history.redo(state))
     }
+
+    @Test
+    fun theClipOnScreenIsFoundByTime() {
+        val p = EditorSnapshot(clips = listOf(clip("a", 4000), clip("b", 6000)))
+        assertEquals("a", TimelineEditor.clipAt(p, 0)?.id)
+        assertEquals("a", TimelineEditor.clipAt(p, 3999)?.id)
+        assertEquals("b", TimelineEditor.clipAt(p, 4000)?.id)
+        assertEquals("b", TimelineEditor.clipAt(p, 99_000)?.id)
+        assertNull(TimelineEditor.clipAt(EditorSnapshot(), 0))
+    }
 }

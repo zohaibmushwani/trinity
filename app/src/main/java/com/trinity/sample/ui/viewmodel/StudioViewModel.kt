@@ -75,7 +75,6 @@ data class StudioUiState(
     val isMuted: Boolean = false,
     val useFrontCamera: Boolean = false,
     val flashOption: FlashOption = FlashOption.OFF,
-    val beautyLevel: Float = 0.25f,
     val zoomFraction: Float = 0f,
     val exposureFraction: Float = 0.5f,
     val canUndo: Boolean = false,
@@ -256,8 +255,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         edit { p -> TimelineEditor.reorder(p, id, p.clips.indexOfFirst { it.id == id } + by) }
     }
 
-    private fun clipAt(project: EditorSnapshot, atMs: Long): ItemRef? = TimelineEditor.spans(project)
-        .filter { it.ref.kind == ItemKind.CLIP }.lastOrNull { it.startMs <= atMs }?.ref
+    private fun clipAt(project: EditorSnapshot, atMs: Long): ItemRef? = TimelineEditor.clipAt(project, atMs)?.let { ItemRef(ItemKind.CLIP, it.id) }
 
     /** Start and end for a new item at the playhead, inside the video. */
     private fun roomAtPlayhead(lengthMs: Long): Pair<Long, Long> {
@@ -271,17 +269,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun toggleGridGuide() = _uiState.update { it.copy(showGridGuide = !it.showGridGuide) }
     fun toggleMute() = _uiState.update { it.copy(isMuted = !it.isMuted) }
     fun setRecordSpeed(speed: RecordSpeed) = _uiState.update { it.copy(recordSpeed = speed) }
-    fun setBeautyLevel(level: Float) = _uiState.update { it.copy(beautyLevel = level.coerceIn(0f, 1f)) }
     fun setZoomFraction(fraction: Float) = _uiState.update { it.copy(zoomFraction = fraction.coerceIn(0f, 1f)) }
     fun setExposureFraction(fraction: Float) = _uiState.update { it.copy(exposureFraction = fraction.coerceIn(0f, 1f)) }
 
     fun cycleFlash() = _uiState.update { state ->
-        val next = when (state.flashOption) {
-            FlashOption.OFF -> FlashOption.ON
-            FlashOption.ON -> FlashOption.AUTO
-            FlashOption.AUTO -> FlashOption.OFF
-        }
-        state.copy(flashOption = next)
+        state.copy(flashOption = if (state.flashOption == FlashOption.OFF) FlashOption.ON else FlashOption.OFF)
     }
 
     fun cycleCountdown() = _uiState.update { state ->
@@ -699,7 +691,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         player.pause()
         exportJob = viewModelScope.launch {
             _uiState.update { it.copy(exportState = ExportUiState.Exporting(0f, "")) }
-            container.projectExporter.export(state.project, state.filters, state.exportProfile) { progress ->
+            container.projectExporter.export(state.project, state.projectTitle, state.filters, state.exportProfile) { progress ->
                 _uiState.update { it.copy(exportState = ExportUiState.Exporting(progress, "")) }
             }.onSuccess { done ->
                 refreshLibrary()
