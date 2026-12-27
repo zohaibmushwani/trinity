@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -70,8 +71,6 @@ import com.trinity.sample.R
 import com.trinity.sample.data.model.MusicTrack
 import com.trinity.sample.data.repository.MediaUtils
 import com.trinity.sample.ui.viewmodel.StudioViewModel
-import kotlin.math.abs
-import kotlin.math.sin
 import kotlinx.coroutines.delay
 
 private enum class MusicCategory(val titleRes: Int) {
@@ -92,6 +91,7 @@ fun MusicScreen(
     var previewingTrackId by remember { mutableStateOf<String?>(null) }
     var isPreviewPlaying by remember { mutableStateOf(false) }
     var previewPositionMs by remember { mutableLongStateOf(0L) }
+    var levels by remember { mutableStateOf(emptyList<Float>()) }
     var trimStartMs by remember { mutableLongStateOf(0L) }
     var trimEndMs by remember { mutableLongStateOf(15_000L) }
 
@@ -136,6 +136,11 @@ fun MusicScreen(
         }
     }
 
+    LaunchedEffect(previewingTrackId) {
+        levels = emptyList()
+        state.musicLibrary.find { it.id == previewingTrackId }?.let { levels = viewModel.soundLevels(it.path) }
+    }
+
     LaunchedEffect(isPreviewPlaying, previewingTrackId) {
         while (isPreviewPlaying) {
             previewPositionMs = runCatching { mediaPlayer.currentPosition.toLong() }.getOrDefault(0L)
@@ -171,9 +176,8 @@ fun MusicScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack, modifier = Modifier.testTag("music_back_button")) {
                 Icon(
@@ -183,16 +187,19 @@ fun MusicScreen(
             }
             Text(
                 text = stringResource(R.string.title_music),
-                style = MaterialTheme.typography.titleLarge
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
             OutlinedButton(
                 onClick = { audioPicker.launch(arrayOf("audio/*")) },
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                modifier = Modifier.testTag("import_audio_button")
+                modifier = Modifier.heightIn(min = 48.dp).testTag("import_audio_button")
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.action_import_audio))
+                Text(stringResource(R.string.action_import_audio), maxLines = 1)
             }
         }
 
@@ -297,12 +304,12 @@ fun MusicScreen(
                                         text = track.title,
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Spacer(Modifier.height(2.dp))
                                     Text(
-                                        text = "${track.artist} · ${MediaUtils.formatCompactDuration(track.durationMs)}",
+                                        text = MediaUtils.formatCompactDuration(track.durationMs),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -322,15 +329,16 @@ fun MusicScreen(
                                     containerColor = MaterialTheme.colorScheme.primary
                                 ),
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                                modifier = Modifier.testTag("use_track_${track.id}")
+                                modifier = Modifier.padding(start = 8.dp).heightIn(min = 48.dp).testTag("use_track_${track.id}")
                             ) {
-                                Text(stringResource(R.string.action_use_track))
+                                Text(stringResource(R.string.add), maxLines = 1)
                             }
                         }
 
                         if (isPreviewing) {
                             Spacer(Modifier.height(14.dp))
                             WaveformVisualizer(
+                                levels = levels,
                                 durationMs = track.durationMs,
                                 positionMs = previewPositionMs,
                                 trimStartMs = trimStartMs,
@@ -374,6 +382,7 @@ fun MusicScreen(
 
 @Composable
 private fun WaveformVisualizer(
+    levels: List<Float>,
     durationMs: Long,
     positionMs: Long,
     trimStartMs: Long,
@@ -381,7 +390,7 @@ private fun WaveformVisualizer(
 ) {
     val activeColor = MaterialTheme.colorScheme.tertiary
     val inWindowColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.4f)
-    val dimColor = Color.White.copy(alpha = 0.14f)
+    val dimColor = MaterialTheme.colorScheme.outline
     val safeDur = durationMs.coerceAtLeast(1000L).toFloat()
 
     Canvas(
@@ -389,7 +398,7 @@ private fun WaveformVisualizer(
             .fillMaxWidth()
             .height(44.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(Color.Black.copy(alpha = 0.3f))
+            .background(MaterialTheme.colorScheme.tertiaryContainer)
             .padding(horizontal = 6.dp, vertical = 6.dp)
     ) {
         val barCount = 48
@@ -399,7 +408,7 @@ private fun WaveformVisualizer(
         for (i in 0 until barCount) {
             val frac = i.toFloat() / barCount
             val barTimeMs = frac * safeDur
-            val amplitude = (0.28f + 0.72f * abs(sin(i * 0.65f + 0.4f))).coerceIn(0.2f, 1f)
+            val amplitude = (levels.getOrNull((frac * levels.size).toInt()) ?: 0f).coerceIn(0.06f, 1f)
             val barHeight = size.height * amplitude
             val color = when {
                 barTimeMs in trimStartMs.toFloat()..positionMs.toFloat() -> activeColor

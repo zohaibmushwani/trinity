@@ -30,8 +30,8 @@ internal class FrameRenderer(private val assets: AssetManager) : AutoCloseable {
 
     /**
      * [waitMs] limits how long to wait for each video. Give a long time when saving, so that
-     * no picture is missed, and a short one while playing. Returns false if a video had no
-     * picture yet, so the caller can try again.
+     * no picture is missed, and a short one while playing. Returns false if a video did not
+     * have the right picture yet, so the caller can try again.
      */
     fun draw(scene: Scene, timeMs: Double, width: Int, height: Int, waitMs: Long, aheadMs: Long = AHEAD_MS): Boolean {
         val items = scene.at(timeMs)
@@ -57,6 +57,7 @@ internal class FrameRenderer(private val assets: AssetManager) : AutoCloseable {
                         complete = complete && picture.decoder in broken
                         continue
                     }
+                    complete = complete && source.isCurrent
                     val w = item.layer.width.takeIf { it > 0 } ?: 1f
                     val h = item.layer.height.takeIf { it > 0 } ?: 1f
                     item.layer.pack(numbers, count++, source.textureId, source.matrix, lut, w, h)

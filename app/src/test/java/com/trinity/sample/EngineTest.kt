@@ -11,6 +11,7 @@ import com.trinity.sample.engine.ExportPlan
 import com.trinity.sample.engine.Picture
 import com.trinity.sample.engine.Resampler
 import com.trinity.sample.engine.Scene
+import com.trinity.sample.engine.SoundDelay
 import com.trinity.sample.engine.Waveform
 import com.trinity.sample.engine.mixClips
 import org.junit.Assert.assertEquals
@@ -119,5 +120,22 @@ class EngineTest {
         val levels = List(200) { if (it % 10 == 3) 0.8f else if (it % 10 == 4) 0.4f else 0.05f }
         assertEquals(List(20) { it * 500L + 150 }, Waveform.findBeats(levels))
         assertTrue(Waveform.findBeats(List(200) { 0.5f }.toMutableList().also { it[0] = 0f }.map { 0.5f }).size <= 1)
+    }
+
+    @Test
+    fun `a file delay in milliseconds becomes samples again`() {
+        assertEquals(1024, SoundDelay.fileDelay(45158, 44100))
+        assertEquals(1024, SoundDelay.fileDelay(49152, 48000))
+        assertEquals(2112, SoundDelay.fileDelay(2112, 44100))
+        assertEquals(0, SoundDelay.fileDelay(0, 48000))
+    }
+
+    @Test
+    fun `a delayed noise is found where it is`() {
+        val random = kotlin.random.Random(1)
+        val signal = ShortArray(512) { random.nextInt(-9000, 9000).toShort() }
+        val sound = ShortArray(4000) { i -> ((signal.getOrElse(i - 1300) { 0 }) * 0.7 + random.nextInt(-900, 900)).toInt().toShort() }
+        assertEquals(1300, SoundDelay.find(signal, sound, 0, 3000))
+        assertEquals(null, SoundDelay.find(signal, ShortArray(4000), 0, 3000))
     }
 }

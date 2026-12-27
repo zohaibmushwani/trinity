@@ -37,14 +37,13 @@
     <string name="label_filter_intensity">Filter Intensity</string>
     <string name="cd_back">Go back</string>
     <string name="action_done">Done</string>
-    <string name="title_music">Background Music</string>
+    <string name="title_music">Music</string>
     <string name="hint_search_music">Search tracks…</string>
-    <string name="action_import_audio">Import Audio</string>
-    <string name="action_use_track">Use Track</string>
+    <string name="action_import_audio">From phone</string>
     <string name="category_all">All</string>
     <string name="category_bundled">Bundled</string>
     <string name="category_imported">Imported</string>
-    <string name="label_trim_music">Clip Window</string>
+    <string name="label_trim_music">Part to use</string>
     <string name="title_export">Save video</string>
     <string name="label_export_settings">Quality</string>
     <string name="label_save_gallery">Also add to the gallery</string>
@@ -202,4 +201,5 @@
     <string name="cd_grid">Show or hide the grid</string>
     <string name="label_length">Length</string>
     <string name="saved_to_gallery">Added to the gallery, in Movies/Trinity</string>
+    <string name="not_in_gallery">Saved in Trinity, but not added to the gallery. Allow storage in the phone\'s settings, or tap Share.</string>
 </resources>

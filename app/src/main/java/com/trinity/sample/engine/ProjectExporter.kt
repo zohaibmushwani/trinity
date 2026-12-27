@@ -24,6 +24,8 @@ import kotlinx.coroutines.withContext
 
 /** Saves a project as an MP4 with everything the preview shows and plays. */
 class ProjectExporter(private val context: Context, private val pcmCache: PcmCache) {
+    /** Measured once; it does not change on a phone. */
+    private var soundDelay: Int? = null
 
     /** [onProgress] gets 0..1. Cancelling the coroutine stops at once and removes the file. */
     suspend fun export(
@@ -80,7 +82,8 @@ class ProjectExporter(private val context: Context, private val pcmCache: PcmCac
             egl = EglCore().apply { setWindow(input) }
             check(egl.hasWindow) { "Could not draw to the video encoder" }
             renderer = FrameRenderer(context.assets)
-            val mp4 = Mp4Writer(out)
+            val delay = soundDelay ?: SoundDelay.measure { createSoundEncoder(profile) }.also { soundDelay = it }
+            val mp4 = Mp4Writer(out, soundEarlierUs = delay * 1_000_000L / SoundMixer.SAMPLE_RATE)
             writer = mp4
             mixer.setClips(mix, pcm)
 
@@ -88,7 +91,8 @@ class ProjectExporter(private val context: Context, private val pcmCache: PcmCac
             var soundAt = 0L
             for (frame in 0 until plan.videoFrames) {
                 coroutineContext.ensureActive()
-                if (!renderer.draw(scene, plan.frameMs(frame), plan.width, plan.height, FRAME_WAIT_MS)) {
+                val isComplete = (1..DRAW_TRIES).any { renderer.draw(scene, plan.frameMs(frame), plan.width, plan.height, FRAME_WAIT_MS) }
+                if (!isComplete) {
                     throw IOException("A video could not be read at ${plan.frameMs(frame).toLong() / 1000} s")
                 }
                 if (!egl.swap(plan.frameNs(frame))) throw IOException("The video encoder stopped")
@@ -186,13 +190,17 @@ class ProjectExporter(private val context: Context, private val pcmCache: PcmCac
 
     private companion object {
         const val FRAME_WAIT_MS = 5_000L
+        const val DRAW_TRIES = 3
         const val SOUND_BLOCK = 1024
         const val BYTES_PER_FRAME = SoundMixer.CHANNELS * 2
     }
 }
 
-/** Collects encoded picture and sound, and writes them once both formats are known. */
-private class Mp4Writer(file: File) : AutoCloseable {
+/**
+ * Collects encoded picture and sound, and writes them once both formats are known. Sound is
+ * written [soundEarlierUs] earlier, which makes up for the delay that encoding adds.
+ */
+private class Mp4Writer(file: File, private val soundEarlierUs: Long) : AutoCloseable {
     private class Sample(val track: Int, val data: ByteBuffer, val info: MediaCodec.BufferInfo)
 
     private val muxer = MediaMuxer(file.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
@@ -222,6 +230,11 @@ private class Mp4Writer(file: File) : AutoCloseable {
     }
 
     private fun write(kind: Int, data: ByteBuffer) {
+        if (kind == SOUND && soundEarlierUs > 0) {
+            // Packets from before the start hold only the encoder's run-up.
+            if (info.presentationTimeUs < soundEarlierUs - PACKET_US / 2) return
+            info.presentationTimeUs = (info.presentationTimeUs - soundEarlierUs).coerceAtLeast(0)
+        }
         data.position(info.offset).limit(info.offset + info.size)
         if (started) {
             muxer.writeSampleData(tracks[kind]!!, data, info)
@@ -251,5 +264,6 @@ private class Mp4Writer(file: File) : AutoCloseable {
     companion object {
         const val VIDEO = 0
         const val SOUND = 1
+        const val PACKET_US = 1024 * 1_000_000L / SoundMixer.SAMPLE_RATE
     }
 }

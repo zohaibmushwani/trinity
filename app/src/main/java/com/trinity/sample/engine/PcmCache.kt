@@ -30,7 +30,7 @@ class PcmCache(context: Context) {
     suspend fun pcm(mediaPath: String): String? = withContext(Dispatchers.IO) {
         val media = File(mediaPath)
         if (!media.exists()) return@withContext null
-        val key = "${mediaPath.hashCode().toUInt().toString(16)}_${media.length()}_${media.lastModified()}"
+        val key = "v2_${mediaPath.hashCode().toUInt().toString(16)}_${media.length()}_${media.lastModified()}"
         val out = File(dir, "$key.pcm")
         // One at a time: phones have few decoders and the video needs them too.
         lock.withLock {
@@ -95,6 +95,10 @@ class PcmCache(context: Context) {
             val track = extractor.findTrack("audio/") ?: return
             extractor.selectTrack(track)
             val format = extractor.getTrackFormat(track)
+            if (format.containsKey(ENCODER_DELAY) && format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                val delay = SoundDelay.fileDelay(format.getInteger(ENCODER_DELAY), format.getInteger(MediaFormat.KEY_SAMPLE_RATE))
+                format.setInteger(ENCODER_DELAY, delay)
+            }
             codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
             codec.configure(format, null, null, 0)
             codec.start()
@@ -149,6 +153,8 @@ class PcmCache(context: Context) {
     }
 
     private companion object {
+        /** MediaFormat.KEY_ENCODER_DELAY, which has a name only since Android 11. */
+        const val ENCODER_DELAY = "encoder-delay"
         const val MAX_BYTES = 800L * 1024 * 1024
     }
 }

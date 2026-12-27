@@ -1,7 +1,9 @@
 package com.trinity.sample.data.repository
 
+import android.Manifest
 import android.content.ContentValues
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -9,6 +11,10 @@ import java.io.File
 import java.io.IOException
 
 object Gallery {
+    /** Android 9 and older let an app add to the gallery only with this permission. */
+    fun needsPermission(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+        context.checkCallingOrSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+
     /** Copies a finished video to Movies/Trinity. Returns false if the phone refused. */
     fun addVideo(context: Context, file: File): Boolean {
         val resolver = context.contentResolver
@@ -19,6 +25,12 @@ object Gallery {
             if (isScoped) {
                 put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/Trinity")
                 put(MediaStore.Video.Media.IS_PENDING, 1)
+            } else {
+                @Suppress("DEPRECATION")
+                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "Trinity")
+                dir.mkdirs()
+                @Suppress("DEPRECATION")
+                put(MediaStore.Video.Media.DATA, File(dir, file.name).path)
             }
         }
         val uri = runCatching { resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) }.getOrNull() ?: return false

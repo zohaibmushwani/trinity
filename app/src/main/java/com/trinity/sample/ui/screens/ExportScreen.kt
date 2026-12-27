@@ -1,5 +1,9 @@
 package com.trinity.sample.ui.screens
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.trinity.sample.data.repository.Gallery
 import android.content.Intent
 import android.net.Uri
 import android.widget.VideoView
@@ -86,6 +90,11 @@ fun ExportScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val profile = state.exportProfile
     val estBytes = profile.estimateFileSizeBytes(state.totalDurationMs)
+
+    // Without the permission the video is still saved in the app, and the result says so.
+    val storagePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        viewModel.startExport()
+    }
 
     BackHandler {
         if (state.exportState is ExportUiState.Exporting) viewModel.cancelExport()
@@ -217,7 +226,11 @@ fun ExportScreen(
                     }
 
                     Button(
-                        onClick = { viewModel.startExport() },
+                        onClick = {
+                            if (profile.saveCopyToGallery && Gallery.needsPermission(context)) {
+                                storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                            } else viewModel.startExport()
+                        },
                         colors = ButtonDefaults.buttonColors(containerColor = VideoBlue, contentColor = Color.White),
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth().height(54.dp).testTag("start_export_button")
@@ -290,6 +303,9 @@ fun ExportScreen(
                             if (exportState.savedToGallery) {
                                 Spacer(Modifier.height(6.dp))
                                 Text(stringResource(R.string.saved_to_gallery), style = MaterialTheme.typography.labelSmall, color = SuccessGreen)
+                            } else if (profile.saveCopyToGallery) {
+                                Spacer(Modifier.height(6.dp))
+                                Text(stringResource(R.string.not_in_gallery), style = MaterialTheme.typography.bodySmall, color = DangerRed)
                             }
                             exportState.warnings.forEach { warn ->
                                 Spacer(Modifier.height(4.dp))

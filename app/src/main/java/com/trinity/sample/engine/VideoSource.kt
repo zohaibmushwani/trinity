@@ -38,6 +38,10 @@ internal class VideoSource(path: String, callbacks: Handler) : AutoCloseable {
     private var targetUs = -1L
     private var hasPicture = false
     private var isStale = false
+
+    /** False while the texture still holds an older picture than the one last asked for. */
+    var isCurrent = false
+        private set
     private var wasFed = false
 
     init {
@@ -73,13 +77,16 @@ internal class VideoSource(path: String, callbacks: Handler) : AutoCloseable {
 
     /**
      * Puts the picture for [timeUs] in the texture, waiting at most [waitMs]. If the decoder is
-     * too slow, the older picture stays. Returns false while there is no picture at all.
+     * too slow, the older picture stays and [isCurrent] is false, so the caller can ask again.
+     * Returns false while there is no picture at all.
      */
     fun show(timeUs: Long, waitMs: Long): Boolean {
         val goesBack = timeUs < targetUs
         val jumpsAhead = timeUs > maxOf(targetUs, 0L) + JUMP_US
         if (goesBack || jumpsAhead) seek(timeUs)
         targetUs = timeUs
+        var reached = false
+        var isLost = false
 
         val deadline = SystemClock.elapsedRealtime() + waitMs
         var waitingSince = SystemClock.elapsedRealtime()
@@ -87,34 +94,45 @@ internal class VideoSource(path: String, callbacks: Handler) : AutoCloseable {
             val frame = next ?: decode().also { next = it }
             if (frame != null) {
                 val isLater = frame.timeUs > timeUs
-                if (isLater && (candidate != null || (hasPicture && !isStale))) break
+                if (isLater && (candidate != null || (hasPicture && !isStale))) {
+                    reached = true
+                    break
+                }
                 // Before the first picture of the file, show that first picture.
                 candidate?.let { codec.releaseOutputBuffer(it.index, false) }
                 candidate = frame
                 next = null
-                if (isLater) break
+                if (isLater) {
+                    reached = true
+                    break
+                }
                 waitingSince = SystemClock.elapsedRealtime()
                 continue
             }
             val now = SystemClock.elapsedRealtime()
             if (outputDone || now >= deadline) break
             // Some decoders stop until every picture is handed back, so do not hold one long.
-            if (candidate != null && now - waitingSince > HOLD_MS) display()
+            if (candidate != null && now - waitingSince > HOLD_MS && !display()) isLost = true
         }
-        display()
+        val isShown = display() && !isLost
+        isCurrent = isShown && !isStale && (reached || outputDone)
+        // The decoder has moved past a picture that got lost, so the next call must go back for it.
+        if (!isShown) targetUs = Long.MAX_VALUE
         return hasPicture
     }
 
-    private fun display() {
-        val frame = candidate ?: return
+    /** Returns false if the picture got lost on its way to the texture. */
+    private fun display(): Boolean {
+        val frame = candidate ?: return true
         candidate = null
         arrived.drainPermits()
         codec.releaseOutputBuffer(frame.index, true)
-        if (!arrived.tryAcquire(FRAME_WAIT_MS, TimeUnit.MILLISECONDS)) return
+        if (!arrived.tryAcquire(FRAME_WAIT_MS, TimeUnit.MILLISECONDS)) return false
         texture.updateTexImage()
         texture.getTransformMatrix(matrix)
         hasPicture = true
         isStale = false
+        return true
     }
 
     private fun decode(): Frame? {
