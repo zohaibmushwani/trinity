@@ -213,7 +213,7 @@ fun Timeline(
                                     Joins.of(project.clips).forEachIndexed { i, join ->
                                         // The trim handles of a selected clip need this place, and very short clips have no room.
                                         val isFree = selection?.id != join.clipId && selection?.id != join.nextId
-                                        val hasRoom = items.subList(i, i + 2).all { state.px((it.endMs - it.startMs).toFloat()) > joinPx }
+                                        val hasRoom = items.subList(i, i + 2).all { state.px((it.endMs - it.startMs).toFloat()) > joinPx * 0.6f }
                                         if (isFree && hasRoom) key("join", join.clipId) {
                                             JoinButton(join, { playheadPx + state.px(join.atMs - viewMs()) }) { actions.openJoin(join.clipId) }
                                         }

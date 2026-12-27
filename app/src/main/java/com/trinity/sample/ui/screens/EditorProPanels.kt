@@ -345,10 +345,10 @@ fun KeyframesPanel(
     onRemove: (String) -> Unit
 ) {
     val now = InterpolationEngine.evaluateKeyframes(clip.keyframes, atMs)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
         if (clip.keyframes.isEmpty()) {
             Text(
-                stringResource(R.string.animate_hint), style = MaterialTheme.typography.bodyMedium, color = TextSecondary,
+                stringResource(R.string.animate_hint), style = MaterialTheme.typography.labelMedium, color = TextSecondary,
                 modifier = Modifier.padding(horizontal = 20.dp)
             )
         } else {

@@ -79,6 +79,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -324,7 +325,8 @@ private fun FirstVideo(modifier: Modifier) {
         modifier.fillMaxWidth().padding(horizontal = 24.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Canvas(Modifier.fillMaxWidth().widthIn(max = 420.dp).height(196.dp).scale(if (isRtl) -1f else 1f, 1f)) {
+        // Large text needs the room more than the drawing does.
+        if (LocalDensity.current.fontScale < 1.3f) Canvas(Modifier.fillMaxWidth().widthIn(max = 420.dp).height(196.dp).scale(if (isRtl) -1f else 1f, 1f)) {
             val lane = 52.dp.toPx()
             val gap = 10.dp.toPx()
             val round = CornerRadius(16.dp.toPx())

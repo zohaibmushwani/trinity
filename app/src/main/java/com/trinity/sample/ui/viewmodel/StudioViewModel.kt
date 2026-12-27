@@ -263,7 +263,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     /** Start and end for a new item at the playhead, inside the video. */
     private fun roomAtPlayhead(lengthMs: Long): Pair<Long, Long> {
         val end = _uiState.value.totalDurationMs.coerceAtLeast(3000L)
-        val start = playheadMs.coerceIn(0L, (end - 500L).coerceAtLeast(0L))
+        // Near the end it starts earlier, so that it is long enough to see and to grab.
+        val start = playheadMs.coerceIn(0L, (end - minOf(lengthMs, 2000L)).coerceAtLeast(0L))
         return start to (start + lengthMs).coerceAtMost(end)
     }
 

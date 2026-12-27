@@ -212,13 +212,16 @@ private fun BoxScope.ResizeHandle(
 ) {
     val haptics = LocalHapticFeedback.current
     val label = stringResource(R.string.resize_and_turn)
-    val nowCorner by rememberUpdatedState(corner)
+    // A small item keeps its middle free for moving: the dot stands a little further out.
+    val clear = with(LocalDensity.current) { 44.dp.toPx() }
+    val spot = corner * maxOf(1f, clear / corner.getDistance().coerceAtLeast(1f))
+    val nowCorner by rememberUpdatedState(spot)
     val nowRotation by rememberUpdatedState(rotation)
     val transform by rememberUpdatedState(onTransform)
     val half = with(LocalDensity.current) { 24.dp.toPx() }
     Box(
         Modifier.align(AbsoluteAlignment.TopLeft)
-            .absoluteOffset { IntOffset((center.x + corner.x - half).roundToInt(), (center.y + corner.y - half).roundToInt()) }
+            .absoluteOffset { IntOffset((center.x + spot.x - half).roundToInt(), (center.y + spot.y - half).roundToInt()) }
             .size(48.dp)
             .pointerInput(Unit) {
                 var from = Offset.Zero
