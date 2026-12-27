@@ -89,6 +89,8 @@ internal class VideoSource(path: String, callbacks: Handler) : AutoCloseable {
         var isLost = false
 
         val deadline = SystemClock.elapsedRealtime() + waitMs
+        // Saving can wait long, so a busy phone does not make it fail. Playing keeps the short wait.
+        val patienceMs = maxOf(FRAME_WAIT_MS, waitMs)
         var waitingSince = SystemClock.elapsedRealtime()
         while (true) {
             val frame = next ?: decode().also { next = it }
@@ -112,9 +114,9 @@ internal class VideoSource(path: String, callbacks: Handler) : AutoCloseable {
             val now = SystemClock.elapsedRealtime()
             if (outputDone || now >= deadline) break
             // Some decoders stop until every picture is handed back, so do not hold one long.
-            if (candidate != null && now - waitingSince > HOLD_MS && !display()) isLost = true
+            if (candidate != null && now - waitingSince > HOLD_MS && !display(patienceMs)) isLost = true
         }
-        val isShown = display() && !isLost
+        val isShown = display(patienceMs) && !isLost
         isCurrent = isShown && !isStale && (reached || outputDone)
         // The decoder has moved past a picture that got lost, so the next call must go back for it.
         if (!isShown) targetUs = Long.MAX_VALUE
@@ -122,12 +124,12 @@ internal class VideoSource(path: String, callbacks: Handler) : AutoCloseable {
     }
 
     /** Returns false if the picture got lost on its way to the texture. */
-    private fun display(): Boolean {
+    private fun display(patienceMs: Long): Boolean {
         val frame = candidate ?: return true
         candidate = null
         arrived.drainPermits()
         codec.releaseOutputBuffer(frame.index, true)
-        if (!arrived.tryAcquire(FRAME_WAIT_MS, TimeUnit.MILLISECONDS)) return false
+        if (!arrived.tryAcquire(patienceMs, TimeUnit.MILLISECONDS)) return false
         texture.updateTexImage()
         texture.getTransformMatrix(matrix)
         hasPicture = true
