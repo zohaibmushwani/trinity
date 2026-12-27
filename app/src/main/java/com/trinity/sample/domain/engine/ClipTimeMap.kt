@@ -34,6 +34,13 @@ class ClipTimeMap(private val sourceMs: Double, points: List<Pair<Float, Float>>
         return at[i - 1] + x.coerceIn(0.0, span)
     }
 
+    /** Like [toSourceMs], but goes on before the start and after the end at the speed the clip has there. */
+    fun toSourceMsBeyond(timelineOffsetMs: Double): Double = when {
+        timelineOffsetMs < 0 -> timelineOffsetMs / slowness.first()
+        timelineOffsetMs > timelineMs -> sourceMs + (timelineOffsetMs - timelineMs) / slowness.last()
+        else -> toSourceMs(timelineOffsetMs)
+    }
+
     fun toTimelineMs(sourceOffsetMs: Double): Double {
         if (sourceOffsetMs <= 0) return 0.0
         if (sourceOffsetMs >= sourceMs) return timelineMs

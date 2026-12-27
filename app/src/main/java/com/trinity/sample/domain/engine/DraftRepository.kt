@@ -85,6 +85,7 @@ class JsonDraftRepository(
                 keyframes = (clip.keyframes as List<com.trinity.sample.data.model.KeyframeItem>?) ?: emptyList(),
                 transitionAfter = (clip.transitionAfter as com.trinity.sample.data.model.TransitionPreset?)
                     ?: com.trinity.sample.data.model.TransitionPreset.NONE,
+                transitionMs = clip.transitionMs.coerceAtLeast(0L),
                 curveFrom = if (clip.curveTo > clip.curveFrom) clip.curveFrom else 0f,
                 curveTo = if (clip.curveTo > clip.curveFrom) clip.curveTo else 1f,
                 volume = if (clip.volume.isFinite() && clip.volume >= 0f) clip.volume.coerceIn(0f, 1f) else 1.0f

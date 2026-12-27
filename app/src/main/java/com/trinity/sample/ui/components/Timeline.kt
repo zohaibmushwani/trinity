@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -56,10 +57,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -90,12 +93,15 @@ import com.trinity.sample.R
 import com.trinity.sample.data.model.EditorSnapshot
 import com.trinity.sample.data.model.MediaClip
 import com.trinity.sample.data.model.SoundItem
+import com.trinity.sample.data.model.TransitionPreset
 import com.trinity.sample.data.repository.FilmstripCache
 import com.trinity.sample.data.repository.MediaUtils
 import com.trinity.sample.domain.engine.ClipTimeMap
 import com.trinity.sample.domain.engine.ItemKind
 import com.trinity.sample.domain.engine.ItemRef
 import com.trinity.sample.domain.engine.ItemSpan
+import com.trinity.sample.domain.engine.Join
+import com.trinity.sample.domain.engine.Joins
 import com.trinity.sample.domain.engine.TimelineEditor
 import com.trinity.sample.domain.engine.TrimEdge
 import com.trinity.sample.engine.Waveform
@@ -114,6 +120,7 @@ private val ClipHeight = 62.dp
 /** Everything else on the timeline. High enough for a finger; the item inside is a little lower. */
 private val RowHeight = 48.dp
 private val LaneGap = 2.dp
+private val JoinWidth = 48.dp
 private val HandleWidth = 18.dp
 private val HandleTouch = 48.dp
 private val SnapReach = 8.dp
@@ -150,6 +157,7 @@ fun Timeline(
     BoxWithConstraints(modifier.clipToBounds().testTag("timeline")) {
         val laneWidthPx = with(density) { maxWidth.toPx() }
         val playheadPx = laneWidthPx * PLAYHEAD_SHARE
+        val joinPx = with(density) { JoinWidth.toPx() }
         val viewMs = { (state.heldMs ?: positionMs()) + state.shiftMs }
         // Whole milliseconds are lost in a slow scroll without this.
         var rest by remember { mutableStateOf(0f) }
@@ -198,6 +206,17 @@ fun Timeline(
                                             project, item, selection == item.ref, positionMs, viewMs, playheadPx,
                                             laneWidthPx, direction, state, actions, loadSoundLevels
                                         )
+                                    }
+                                }
+                                if (lane.lane == Lane.VIDEO && row == 0 && !state.isDragging) {
+                                    val items = lane.rows[row]
+                                    Joins.of(project.clips).forEachIndexed { i, join ->
+                                        // The trim handles of a selected clip need this place, and very short clips have no room.
+                                        val isFree = selection?.id != join.clipId && selection?.id != join.nextId
+                                        val hasRoom = items.subList(i, i + 2).all { state.px((it.endMs - it.startMs).toFloat()) > joinPx }
+                                        if (isFree && hasRoom) key("join", join.clipId) {
+                                            JoinButton(join, { playheadPx + state.px(join.atMs - viewMs()) }) { actions.openJoin(join.clipId) }
+                                        }
                                     }
                                 }
                             }
@@ -258,6 +277,30 @@ private fun AddClip(endPx: () -> Float, onAdd: () -> Unit) {
     ) {
         Box(Modifier.size(44.dp).background(Color.White, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.Add, stringResource(R.string.tool_add_clip), tint = Ink, modifier = Modifier.size(26.dp))
+        }
+    }
+}
+
+/** Sits on the cut between two clips. It is filled once there is a transition. */
+@Composable
+private fun JoinButton(join: Join, atPx: () -> Float, onOpen: () -> Unit) {
+    val isSet = join.transition != TransitionPreset.NONE
+    val half = with(LocalDensity.current) { JoinWidth.toPx() / 2 }
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        Modifier.offset { IntOffset((atPx() - half).roundToInt(), 0) }.zIndex(1f).width(JoinWidth).fillMaxHeight()
+            .clickable(remember { MutableInteractionSource() }, null, role = Role.Button, onClick = onOpen).testTag("join_${join.clipId}"),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            Modifier.size(30.dp).shadow(4.dp, shape).background(Color.White, shape).padding(2.dp)
+                .background(if (isSet) Fill.Violet else SolidColor(Color.White), RoundedCornerShape(8.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                StudioIcons.Transition, stringResource(if (isSet) R.string.transition_change else R.string.transition_add),
+                tint = if (isSet) Color.White else Ink, modifier = Modifier.size(20.dp)
+            )
         }
     }
 }

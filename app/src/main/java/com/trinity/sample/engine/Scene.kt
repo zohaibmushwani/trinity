@@ -7,8 +7,10 @@ import com.trinity.sample.data.model.MediaClip
 import com.trinity.sample.data.model.StickerOverlayItem
 import com.trinity.sample.data.model.TextOverlayItem
 import com.trinity.sample.data.model.TextStylePreset
+import com.trinity.sample.data.model.TransitionPreset
 import com.trinity.sample.domain.engine.ClipTimeMap
 import com.trinity.sample.domain.engine.InterpolationEngine
+import com.trinity.sample.domain.engine.Joins
 
 /** Where a layer's pixels come from. */
 sealed interface Picture {
@@ -34,6 +36,10 @@ data class SceneItem(val picture: Picture, val layer: Layer)
 class Scene(private val project: EditorSnapshot, filters: List<FilterPreset>) {
     private class Placed(val clip: MediaClip, val startMs: Long, val decoder: String) {
         val endMs = startMs + clip.effectiveDurationMs
+        /** How long before [startMs] and after [endMs] the clip is on screen, during a transition. */
+        var earlyMs = 0L
+        var lateMs = 0L
+        val firstMs get() = startMs - earlyMs
         val times = ClipTimeMap.of(clip)
     }
 
@@ -47,7 +53,7 @@ class Scene(private val project: EditorSnapshot, filters: List<FilterPreset>) {
         var previous: MediaClip? = null
         clips = project.clips.map { clip ->
             val continues = previous?.let {
-                !it.isFreezeFrame && !clip.isFreezeFrame && it.path == clip.path && it.safeTrimEndMs == clip.safeTrimStartMs
+                it.transitionAfter == TransitionPreset.NONE && !it.isFreezeFrame && !clip.isFreezeFrame && it.path == clip.path && it.safeTrimEndMs == clip.safeTrimStartMs
             } ?: false
             if (!continues) run++
             previous = clip
@@ -55,13 +61,24 @@ class Scene(private val project: EditorSnapshot, filters: List<FilterPreset>) {
             Placed(clip, at, "main${run % 2}:${clip.path}").also { at = it.endMs }
         }
         durationMs = at
+        Joins.of(project.clips).forEachIndexed { i, join ->
+            clips[i].lateMs = join.halfMs
+            clips[i + 1].earlyMs = join.halfMs
+        }
     }
 
     /** Layers at [timeMs], back to front. */
     fun at(timeMs: Double): List<SceneItem> = buildList {
         val time = timeMs.coerceIn(0.0, maxOf(0.0, durationMs - 1.0))
-        val placed = clips.lastOrNull { it.startMs <= time } ?: return@buildList
-        add(main(placed, time))
+        val index = clips.indexOfLast { it.firstMs <= time }
+        val placed = clips.getOrNull(index) ?: return@buildList
+        val leaving = clips.getOrNull(index - 1)?.takeIf { time < it.endMs + it.lateMs }
+        if (leaving == null) add(main(placed, time)) else {
+            add(main(leaving, time))
+            val arriving = main(placed, time)
+            val progress = (time - placed.firstMs) / (2 * placed.earlyMs)
+            add(arriving.copy(layer = arriving.layer.copy(transition = leaving.clip.transitionAfter.ordinal, progress = progress.toFloat())))
+        }
         project.pipOverlays.filter { isOn(it.startMs, it.endMs, time) }.forEach { item ->
             val picture = if (item.isVideo) {
                 Picture.Video("overlay:${item.id}", item.path, usAt(item.trimStartMs + time - item.startMs))
@@ -87,7 +104,7 @@ class Scene(private val project: EditorSnapshot, filters: List<FilterPreset>) {
     /** Videos that start within [aheadMs], so that their decoders can be made ready. */
     fun upcoming(timeMs: Double, aheadMs: Long): List<Picture.Video> {
         fun soon(startMs: Long) = startMs > timeMs && startMs <= timeMs + aheadMs
-        return clips.filter { soon(it.startMs) && !it.clip.isFreezeFrame }.map { videoAt(it, it.startMs.toDouble()) } +
+        return clips.filter { soon(it.firstMs) && !it.clip.isFreezeFrame }.map { videoAt(it, it.firstMs.toDouble()) } +
             project.pipOverlays.filter { it.isVideo && soon(it.startMs) }
                 .map { Picture.Video("overlay:${it.id}", it.path, usAt(it.trimStartMs.toDouble())) }
     }
@@ -123,7 +140,8 @@ class Scene(private val project: EditorSnapshot, filters: List<FilterPreset>) {
 
     private fun videoAt(placed: Placed, time: Double) = Picture.Video(
         placed.decoder, placed.clip.path,
-        usAt(placed.clip.safeTrimStartMs + placed.times.toSourceMs(time - placed.startMs))
+        // During a transition the clip shows what was trimmed off. Without any, its first or last picture stays.
+        usAt((placed.clip.safeTrimStartMs + placed.times.toSourceMsBeyond(time - placed.startMs)).coerceIn(0.0, placed.clip.durationMs.toDouble()))
     )
 
     private fun isOn(startMs: Long, endMs: Long, time: Double) = time >= startMs && time < endMs

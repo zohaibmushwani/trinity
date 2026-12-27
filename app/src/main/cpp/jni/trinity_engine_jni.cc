@@ -18,7 +18,7 @@ using trinity::Compositor;
 using trinity::Layer;
 
 constexpr int kClipStride = 6;
-constexpr int kLayerStride = 51;
+constexpr int kLayerStride = 53;
 
 template <typename T>
 T* FromHandle(jlong handle) {
@@ -76,6 +76,8 @@ Layer ReadLayer(const float* in) {
   layer.filter_brightness = *in++;
   layer.effect = static_cast<int>(*in++);
   layer.effect_seconds = *in++;
+  layer.transition = static_cast<int>(*in++);
+  layer.progress = *in++;
   return layer;
 }
 

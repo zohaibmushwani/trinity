@@ -42,6 +42,65 @@ void main() {
 }
 )";
 
+// Mixes two finished pictures. y goes up. The cards in TransitionPanel.kt draw
+// the same movements for choosing.
+constexpr char kTransitionShader[] = R"(
+uniform sampler2D uFrom;
+uniform sampler2D uTo;
+uniform int uKind;
+uniform float uProgress;
+uniform float uAspect;  // Width divided by height.
+varying vec2 vScreenUv;
+
+vec3 from(vec2 uv) { return texture2D(uFrom, uv).rgb; }
+vec3 to(vec2 uv) { return texture2D(uTo, uv).rgb; }
+
+// Seen through a turn and a zoom about the middle.
+vec2 turned(vec2 uv, float angle, float zoom) {
+  vec2 p = (uv - 0.5) * vec2(uAspect, 1.0) / zoom;
+  float c = cos(angle), s = sin(angle);
+  p = vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+  return p / vec2(uAspect, 1.0) + 0.5;
+}
+
+void main() {
+  vec2 uv = vScreenUv;
+  float p = uProgress;
+  float e = p * p * (3.0 - 2.0 * p);
+  vec3 color;
+  // Same order as TransitionPreset: 1 fade through black, 2 dissolve, 3 slide,
+  // 4 zoom, 5 flash, 6 slide up, 7 wipe, 8 circle, 9 spin.
+  if (uKind == 1) {
+    color = p < 0.5 ? from(uv) * (1.0 - 2.0 * p) : to(uv) * (2.0 * p - 1.0);
+  } else if (uKind == 3) {
+    color = uv.x + e < 1.0 ? from(uv + vec2(e, 0.0)) : to(uv + vec2(e - 1.0, 0.0));
+  } else if (uKind == 4) {
+    color = mix(from(turned(uv, 0.0, 1.0 + e * 1.4)), to(uv), smoothstep(0.35, 0.85, p));
+  } else if (uKind == 5) {
+    color = p < 0.5 ? mix(from(uv), vec3(1.0), 2.0 * p) : mix(vec3(1.0), to(uv), 2.0 * p - 1.0);
+  } else if (uKind == 6) {
+    color = uv.y >= e ? from(uv - vec2(0.0, e)) : to(uv + vec2(0.0, 1.0 - e));
+  } else if (uKind == 7) {
+    float edge = e * 1.1 - 0.05;
+    color = mix(to(uv), from(uv), smoothstep(edge - 0.05, edge + 0.05, uv.x));
+  } else if (uKind == 8) {
+    float far = length(vec2(uAspect, 1.0)) * 0.5;
+    float d = length((uv - 0.5) * vec2(uAspect, 1.0)) / far;
+    float edge = e * 1.06 - 0.03;
+    color = mix(to(uv), from(uv), smoothstep(edge - 0.03, edge + 0.03, d));
+  } else if (uKind == 9) {
+    // The zoom is always large enough to keep the corners out of sight.
+    float zoom = 1.0 + 1.6 * sin(p * 3.14159265);
+    vec3 a = from(turned(uv, p * 1.5707963, zoom));
+    vec3 b = to(turned(uv, (p - 1.0) * 1.5707963, zoom));
+    color = mix(a, b, smoothstep(0.42, 0.58, p));
+  } else {
+    color = mix(from(uv), to(uv), p);
+  }
+  gl_FragColor = vec4(color, 1.0);
+}
+)";
+
 // Text, stickers, images and picture-in-picture: no colour changes.
 constexpr char kOverlayShader[] = R"(
 uniform float uOpacity;

@@ -46,6 +46,7 @@ class ProjectPlayer(context: Context, private val pcmCache: PcmCache) : AutoClos
     private var pcm = emptyMap<String, String>()
     private var mixClips = emptyList<MixClip>()
     private var closed = false
+    private var restMs = 0L
 
     // Used on the video thread only.
     private var egl: EglCore? = null
@@ -56,6 +57,8 @@ class ProjectPlayer(context: Context, private val pcmCache: PcmCache) : AutoClos
 
     @Volatile private var scene = Scene(EditorSnapshot(), emptyList())
     @Volatile private var clock: Playback? = null
+    /** Where [playPart] ends. */
+    @Volatile private var stopAtMs = Long.MAX_VALUE
 
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
         if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) pause()
@@ -65,7 +68,7 @@ class ProjectPlayer(context: Context, private val pcmCache: PcmCache) : AutoClos
         override fun doFrame(frameTimeNanos: Long) {
             val playing = clock ?: return
             val at = playing.positionMs()
-            if (at >= scene.durationMs) {
+            if (at >= minOf(stopAtMs, scene.durationMs)) {
                 scope.launch { finish(playing) }
                 return
             }
@@ -100,6 +103,16 @@ class ProjectPlayer(context: Context, private val pcmCache: PcmCache) : AutoClos
         }
     }
 
+    /** Plays only a part, and then rests at [restMs]. */
+    fun playPart(fromMs: Long, toMs: Long, restMs: Long) {
+        pause()
+        seekTo(fromMs)
+        play()
+        if (clock == null) return
+        stopAtMs = toMs
+        this.restMs = restMs
+    }
+
     fun play() {
         if (closed || clock != null || scene.durationMs <= 0) return
         val from = _positionMs.value.takeIf { it < scene.durationMs - 50 } ?: 0L
@@ -116,6 +129,7 @@ class ProjectPlayer(context: Context, private val pcmCache: PcmCache) : AutoClos
         val playback = sound ?: return
         clock = null
         sound = null
+        stopAtMs = Long.MAX_VALUE
         _positionMs.value = playback.positionMs().toLong().coerceIn(0L, scene.durationMs)
         playback.stop()
         _isPlaying.value = false
@@ -126,8 +140,9 @@ class ProjectPlayer(context: Context, private val pcmCache: PcmCache) : AutoClos
 
     private fun finish(playback: Playback) {
         if (sound !== playback) return
+        val isPart = stopAtMs < scene.durationMs
         pause()
-        _positionMs.value = scene.durationMs
+        if (isPart) seekTo(restMs) else _positionMs.value = scene.durationMs
     }
 
     fun seekTo(ms: Long) {

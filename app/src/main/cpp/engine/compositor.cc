@@ -14,6 +14,7 @@ namespace {
 using Matrix = std::array<float, 16>;
 
 constexpr Matrix kFlipY = {1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1};
+constexpr Matrix kIdentity = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
 constexpr float kQuad[] = {-1, -1, 1, -1, -1, 1, 1, 1};
 
 // Places a unit quad: half sizes in pixels, rotated about its own centre.
@@ -112,6 +113,9 @@ std::string Compositor::Init(bool support_external) {
   if (error.empty()) {
     gradient_ = Link(std::string(kPrecision) + kGradientShader, &error);
   }
+  if (error.empty()) {
+    transition_ = Link(std::string(kPrecision) + kTransitionShader, &error);
+  }
   if (!error.empty()) {
     Release();
     return error;
@@ -128,12 +132,18 @@ std::string Compositor::Init(bool support_external) {
 
 void Compositor::Release() {
   for (GLuint* program : {&video_[0], &video_[1], &overlay_[0], &overlay_[1],
-                          &gradient_}) {
+                          &gradient_, &transition_}) {
     if (*program) glDeleteProgram(*program);
     *program = 0;
   }
   if (blank_) glDeleteTextures(1, &blank_);
   blank_ = 0;
+  if (scene_textures_[0]) {
+    glDeleteFramebuffers(2, scene_framebuffers_);
+    glDeleteTextures(2, scene_textures_);
+  }
+  scene_textures_[0] = scene_textures_[1] = 0;
+  scene_width_ = scene_height_ = 0;
 }
 
 void Compositor::Draw(const std::vector<Layer>& layers, int width,
@@ -147,10 +157,18 @@ void Compositor::Draw(const std::vector<Layer>& layers, int width,
   glClear(GL_COLOR_BUFFER_BIT);
   glEnable(GL_BLEND);
   glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-  for (const Layer& layer : layers) {
+  for (size_t i = 0; i < layers.size(); ++i) {
+    const Layer& layer = layers[i];
     if (!layer.texture) continue;
     if (layer.kind == LayerKind::kMain) {
-      DrawMain(layer);
+      const Layer* next = i + 1 < layers.size() ? &layers[i + 1] : nullptr;
+      if (next && next->kind == LayerKind::kMain && next->transition &&
+          next->texture) {
+        DrawTransition(layer, *next);
+        ++i;
+      } else {
+        DrawMain(layer);
+      }
     } else {
       DrawOverlay(layer);
     }
@@ -176,6 +194,58 @@ void Compositor::DrawMain(const Layer& layer) {
                 Place(w * scale / 2, h * scale / 2, layer.rotation, layer.x,
                       layer.y, width_, height_),
                 false);
+}
+
+void Compositor::PrepareScenes() {
+  const int width = static_cast<int>(width_);
+  const int height = static_cast<int>(height_);
+  if (!scene_textures_[0]) {
+    glGenTextures(2, scene_textures_);
+    glGenFramebuffers(2, scene_framebuffers_);
+  }
+  if (width == scene_width_ && height == scene_height_) return;
+  scene_width_ = width;
+  scene_height_ = height;
+  glActiveTexture(GL_TEXTURE0);
+  for (int i = 0; i < 2; ++i) {
+    glBindTexture(GL_TEXTURE_2D, scene_textures_[i]);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA,
+                 GL_UNSIGNED_BYTE, nullptr);
+    glBindFramebuffer(GL_FRAMEBUFFER, scene_framebuffers_[i]);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
+                           scene_textures_[i], 0);
+  }
+}
+
+// Each side is drawn whole, with its own background, before the two are mixed.
+void Compositor::DrawTransition(const Layer& from, const Layer& to) {
+  GLint target = 0;
+  glGetIntegerv(GL_FRAMEBUFFER_BINDING, &target);
+  PrepareScenes();
+  const Layer* sides[] = {&from, &to};
+  for (int i = 0; i < 2; ++i) {
+    glBindFramebuffer(GL_FRAMEBUFFER, scene_framebuffers_[i]);
+    glClear(GL_COLOR_BUFFER_BIT);
+    DrawMain(*sides[i]);
+  }
+  glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(target));
+  glUseProgram(transition_);
+  for (int i = 0; i < 2; ++i) {
+    glActiveTexture(GL_TEXTURE0 + i);
+    glBindTexture(GL_TEXTURE_2D, scene_textures_[i]);
+  }
+  glUniform1i(glGetUniformLocation(transition_, "uFrom"), 0);
+  glUniform1i(glGetUniformLocation(transition_, "uTo"), 1);
+  glUniform1i(glGetUniformLocation(transition_, "uKind"), to.transition);
+  Set(transition_, "uProgress", std::clamp(to.progress, 0.0f, 1.0f));
+  Set(transition_, "uAspect", width_ / height_);
+  Set(transition_, "uMvpMatrix", kIdentity);
+  Set(transition_, "uTexMatrix", kIdentity);
+  DrawQuad();
 }
 
 void Compositor::DrawGradient(const Layer& layer) {

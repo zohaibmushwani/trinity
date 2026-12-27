@@ -128,7 +128,11 @@ object TimelineEditor {
         val span = span(p, ref) ?: return p
         if (ref.kind == ItemKind.CLIP) {
             val index = p.clips.indexOfFirst { it.id == ref.id }
-            val clips = p.clips.toMutableList().apply { add(index + 1, p.clips[index].copy(id = newId)) }
+            // The transition to the next clip moves to the copy, which now comes before that clip.
+            val clips = p.clips.toMutableList().apply {
+                add(index + 1, p.clips[index].copy(id = newId))
+                set(index, p.clips[index].copy(transitionAfter = TransitionPreset.NONE))
+            }
             return p.copy(clips = clips, selectedClipIndex = index + 1)
         }
         // At the end of the video there is no room after the item, so the copy goes on top.

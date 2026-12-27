@@ -15,7 +15,10 @@ data class Layer(
     val rotation: Float = 0f,
     val opacity: Float = 1f,
     val cornerRadius: Float = 0f,
-    val look: Look = Look()
+    val look: Look = Look(),
+    /** TransitionPreset.ordinal when this main layer takes over from the main layer before it. */
+    val transition: Int = 0,
+    val progress: Float = 0f
 ) {
     /** Colour, background and effect of the main video. Overlays ignore it. */
     data class Look(
@@ -62,10 +65,12 @@ data class Layer(
         listOf(
             look.filterContrast, look.filterSaturation, look.filterBrightness, look.effect.toFloat(), look.effectSeconds
         ).forEach(::put)
+        put(transition.toFloat())
+        put(progress)
         check(at == (index + 1) * STRIDE)
     }
 
     companion object {
-        const val STRIDE = 51
+        const val STRIDE = 53
     }
 }

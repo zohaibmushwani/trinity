@@ -140,6 +140,16 @@ object StudioIcons {
         }
     }
 
+    /** Two clips that meet in the middle. */
+    val Transition: ImageVector by lazy {
+        icon("Transition") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(3f, 5f); lineTo(11.5f, 12f); lineTo(3f, 19f); close()
+                moveTo(21f, 5f); lineTo(12.5f, 12f); lineTo(21f, 19f); close()
+            }
+        }
+    }
+
     /** A strip of film. */
     val Clip: ImageVector by lazy {
         icon("Clip") {

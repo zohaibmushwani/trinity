@@ -33,6 +33,7 @@ import com.trinity.sample.data.model.SpeedCurvePreset
 import com.trinity.sample.data.model.StickerOverlayItem
 import com.trinity.sample.data.model.TextOverlayItem
 import com.trinity.sample.data.model.TextStylePreset
+import com.trinity.sample.data.model.TransitionPreset
 import com.trinity.sample.data.repository.FreezeFrameHelper
 import com.trinity.sample.data.repository.MediaUtils
 import com.trinity.sample.data.repository.VoiceoverRecorder
@@ -40,6 +41,7 @@ import com.trinity.sample.domain.engine.ClipTimeMap
 import com.trinity.sample.domain.engine.EditHistory
 import com.trinity.sample.domain.engine.ItemKind
 import com.trinity.sample.domain.engine.ItemRef
+import com.trinity.sample.domain.engine.Joins
 import com.trinity.sample.domain.engine.TimelineEditor
 import com.trinity.sample.engine.ProjectPlayer
 import com.trinity.sample.engine.Waveform
@@ -303,7 +305,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.update { it.copy(isImporting = false) }
             when {
                 clip == null -> say(R.string.message_video_import_failed)
-                replaceId != null -> edit { p -> p.copy(clips = p.clips.map { if (it.id == replaceId) clip else it }) }
+                replaceId != null -> edit { p -> p.copy(clips = p.clips.map {
+                    if (it.id == replaceId) clip.copy(transitionAfter = it.transitionAfter, transitionMs = it.transitionMs) else it
+                }) }
                 else -> addClip(clip)
             }
             onComplete?.invoke(clip != null)
@@ -350,6 +354,33 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setClipSpeedCurve(id: String, curve: SpeedCurvePreset) {
         editClip(id) { it.copy(speedCurve = curve, curveFrom = 0f, curveTo = 1f) }
+    }
+
+    // --- Transitions. Each belongs to the clip before it. ---
+
+    fun setTransition(clipId: String, transition: TransitionPreset) {
+        editClip(clipId) { it.copy(transitionAfter = transition) }
+        playTransition(clipId)
+    }
+
+    fun setTransitionLength(clipId: String, ms: Long) = gestureOnClip("transition:$clipId", clipId) { it.copy(transitionMs = ms) }
+
+    fun useTransitionEverywhere(clipId: String) {
+        val from = _uiState.value.clips.find { it.id == clipId } ?: return
+        edit { p -> p.copy(clips = p.clips.map { it.copy(transitionAfter = from.transitionAfter, transitionMs = from.transitionMs) }) }
+        say(R.string.message_transition_everywhere)
+    }
+
+    /** Shows the transition once, with a little of the video on both sides. */
+    fun playTransition(clipId: String) {
+        val project = _uiState.value.project
+        val join = Joins.of(project.clips).find { it.clipId == clipId } ?: return
+        // The player normally hears of a change a moment later.
+        player.setProject(project, _uiState.value.filters)
+        if (join.halfMs == 0L) {
+            player.pause()
+            player.seekTo(join.atMs)
+        } else player.playPart((join.atMs - join.halfMs - 500).coerceAtLeast(0), join.atMs + join.halfMs + 400, join.atMs)
     }
 
     fun toggleClipMuted(id: String) {

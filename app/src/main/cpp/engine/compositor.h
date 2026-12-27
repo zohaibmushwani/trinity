@@ -45,6 +45,9 @@ struct Layer {
   float filter_contrast = 1, filter_saturation = 1, filter_brightness = 0;
   int effect = 0;  // GlEffectType.ordinal.
   float effect_seconds = 0;
+  // Not 0 when this layer takes over from the kMain layer just before it.
+  int transition = 0;  // TransitionPreset.ordinal.
+  float progress = 0;  // 0 shows only the layer before, 1 only this one.
 };
 
 // Draws a finished frame into the current framebuffer. The preview and the
@@ -59,6 +62,8 @@ class Compositor {
 
  private:
   void DrawMain(const Layer& layer);
+  void DrawTransition(const Layer& from, const Layer& to);
+  void PrepareScenes();
   void DrawOverlay(const Layer& layer);
   void DrawVideoPass(const Layer& layer, const std::array<float, 16>& mvp,
                      bool blur_pass);
@@ -68,7 +73,13 @@ class Compositor {
   GLuint video_[2] = {0, 0};    // Indexed by Layer::external.
   GLuint overlay_[2] = {0, 0};
   GLuint gradient_ = 0;
+  GLuint transition_ = 0;
   GLuint blank_ = 0;
+  // Both sides of a transition are drawn here first. Made when first needed.
+  GLuint scene_textures_[2] = {0, 0};
+  GLuint scene_framebuffers_[2] = {0, 0};
+  int scene_width_ = 0;
+  int scene_height_ = 0;
   float width_ = 1;
   float height_ = 1;
 };

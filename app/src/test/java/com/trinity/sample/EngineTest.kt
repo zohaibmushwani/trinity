@@ -7,6 +7,8 @@ import com.trinity.sample.data.model.PipOverlayItem
 import com.trinity.sample.data.model.SoundItem
 import com.trinity.sample.data.model.SoundKind
 import com.trinity.sample.data.model.TextOverlayItem
+import com.trinity.sample.data.model.TransitionPreset
+import com.trinity.sample.domain.engine.Joins
 import com.trinity.sample.engine.ExportPlan
 import com.trinity.sample.engine.Picture
 import com.trinity.sample.engine.Resampler
@@ -46,6 +48,52 @@ class EngineTest {
         assertEquals(scene.video(500.0).decoder, scene.video(1500.0).decoder)
         assertNotEquals(scene.video(1500.0).decoder, scene.video(2500.0).decoder)
         assertEquals(listOf(9_000_000L), scene.upcoming(1500.0, 1000).map { it.timeUs })
+    }
+
+    private fun joined(a: MediaClip, b: MediaClip, kind: TransitionPreset, ms: Long = 1000) =
+        Scene(EditorSnapshot(clips = listOf(a.copy(transitionAfter = kind, transitionMs = ms), b)), emptyList())
+
+    @Test
+    fun `a transition shows both clips around the cut and keeps the length`() {
+        val scene = joined(clip("a", "/a", 1000, 5000), clip("b", "/b", 2000, 5000), TransitionPreset.SLIDE)
+        assertEquals(7000L, scene.durationMs)
+        assertEquals(1, scene.at(3499.0).size)
+        val (from, to) = scene.at(4250.0)
+        // Both use what was trimmed off: a goes on past its end, b begins before its start.
+        assertEquals("/a" to 5_250_000L, (from.picture as Picture.Video).let { it.path to it.timeUs })
+        assertEquals("/b" to 2_250_000L, (to.picture as Picture.Video).let { it.path to it.timeUs })
+        assertEquals(1_750_000L, (scene.at(3750.0)[1].picture as Picture.Video).timeUs)
+        assertEquals(TransitionPreset.SLIDE.ordinal, to.layer.transition)
+        assertEquals(0.75f, to.layer.progress, 0.001f)
+        assertEquals(0, from.layer.transition)
+        assertEquals("/b", scene.at(4500.0).single().let { (it.picture as Picture.Video).path })
+        assertEquals(listOf(1_500_000L), scene.upcoming(3000.0, 1000).map { it.timeUs })
+    }
+
+    @Test
+    fun `a transition without spare video holds the first and last picture`() {
+        val whole = joined(clip("a", "/a", 0, 20_000), clip("b", "/b", 0, 20_000), TransitionPreset.DISSOLVE)
+        assertEquals(20_000_000L, (whole.at(20_300.0)[0].picture as Picture.Video).timeUs)
+        assertEquals(0L, (whole.at(19_700.0)[1].picture as Picture.Video).timeUs)
+    }
+
+    @Test
+    fun `two parts of one take get their own decoders during a transition`() {
+        val scene = joined(clip("a", "/a", 0, 3000), clip("b", "/a", 3000, 6000), TransitionPreset.FADE)
+        val (from, to) = scene.at(3000.0).map { it.picture as Picture.Video }
+        assertNotEquals(from.decoder, to.decoder)
+    }
+
+    @Test
+    fun `transitions take at most half of a short clip`() {
+        val clips = listOf(clip("a", "/a", 0, 5000), clip("b", "/b", 0, 600), clip("c", "/c", 0, 5000))
+            .map { it.copy(transitionAfter = TransitionPreset.ZOOM, transitionMs = 2000) }
+        assertEquals(listOf(300L, 300L), Joins.of(clips).map { it.halfMs })
+        assertEquals(listOf(5000L, 5600L), Joins.of(clips).map { it.atMs })
+        val scene = Scene(EditorSnapshot(clips = clips), emptyList())
+        for (ms in 4600..6000) assertTrue(scene.at(ms.toDouble()).size in 1..2)
+        assertEquals(1, Joins.of(clips.take(2)).size)
+        assertEquals(0L, Joins.of(clips.map { it.copy(transitionAfter = TransitionPreset.NONE) })[0].halfMs)
     }
 
     @Test

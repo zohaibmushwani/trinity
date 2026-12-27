@@ -116,6 +116,7 @@ import com.trinity.sample.data.repository.FilmstripCache
 import com.trinity.sample.data.repository.MediaUtils
 import com.trinity.sample.domain.engine.ItemKind
 import com.trinity.sample.domain.engine.ItemRef
+import com.trinity.sample.domain.engine.Joins
 import com.trinity.sample.domain.engine.TimelineEditor
 import com.trinity.sample.engine.ExportPlan
 import com.trinity.sample.engine.LookPreview
@@ -161,7 +162,8 @@ enum class EditorPanel(@StringRes val title: Int, val needsItem: Boolean = false
     SPEED(R.string.tool_speed, needsItem = true),
     ANIMATE(R.string.tool_animate, needsItem = true),
     OVERLAY(R.string.tool_change, needsItem = true),
-    VOLUME(R.string.tool_volume, needsItem = true)
+    VOLUME(R.string.tool_volume, needsItem = true),
+    TRANSITION(R.string.tool_transition)
 }
 
 @Composable
@@ -173,6 +175,8 @@ fun EditorScreen(
     onOpenExport: () -> Unit
 ) {
     var panel by rememberSaveable { mutableStateOf<EditorPanel?>(null) }
+    /** The clip before the place that the transition panel is about. */
+    var joinId by rememberSaveable { mutableStateOf<String?>(null) }
     val player = viewModel.player
     val position = player.positionMs.collectAsState()
     val isPlaying by player.isPlaying.collectAsState()
@@ -201,6 +205,12 @@ fun EditorScreen(
                 Lane.VIDEO -> currentAddClip()
                 Lane.TEXT -> panel = EditorPanel.TEXT
                 Lane.SOUND -> panel = EditorPanel.SOUND
+            }
+            override fun openJoin(clipId: String) {
+                joinId = clipId
+                viewModel.select(null)
+                viewModel.playTransition(clipId)
+                panel = EditorPanel.TRANSITION
             }
             override fun onSnap() = haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         })
@@ -256,6 +266,7 @@ fun EditorScreen(
                     Tool.FREEZE -> viewModel.insertFreezeFrame()
                     Tool.MUTE -> selected?.let { viewModel.toggleClipMuted(it.id) }
                     Tool.REPLACE -> replaceClip.launch(videoOnly)
+                    Tool.TRANSITION -> Joins.nearest(state.project, position.value)?.let { actions.openJoin(it.clipId) }
                     Tool.EARLIER, Tool.LATER -> selected?.let { viewModel.moveClip(it.id, if (tool == Tool.EARLIER) -1 else 1) }
                     else -> {
                         panelItem = selected?.id
@@ -287,7 +298,7 @@ fun EditorScreen(
             timeline = { modifier ->
                 Timeline(state.project, state.selection, { position.value }, timeline, actions, viewModel::soundLevels, modifier)
             },
-            panelContent = { open, tab -> EditorPanelContent(open, tab, state, viewModel, position, picture, onOpenMusicPicker) { tool -> panel = tool } }
+            panelContent = { open, tab -> EditorPanelContent(open, tab, joinId, state, viewModel, position, picture, onOpenMusicPicker) { tool -> panel = tool } }
         )
     }
 }
@@ -330,6 +341,7 @@ enum class Tool(
     DUPLICATE(R.string.tool_duplicate, Icons.Rounded.ContentCopy, Fill.Sea, isForClip = true),
     DELETE(R.string.tool_delete, Icons.Rounded.DeleteOutline, Fill.Coral, isForClip = true),
     STICKERS(R.string.tool_stickers, Icons.Rounded.EmojiEmotions, Fill.Rose, EditorPanel.STICKERS),
+    TRANSITION(R.string.tool_transitions, StudioIcons.Transition, Fill.Violet),
     SHAPE(R.string.tool_shape, Icons.Rounded.AspectRatio, Fill.Sky, EditorPanel.SHAPE),
     MUTE(R.string.tool_mute, Icons.AutoMirrored.Rounded.VolumeOff, Fill.Amber, isForClip = true),
     FREEZE(R.string.tool_freeze, Icons.Rounded.AcUnit, Fill.Sky, isForClip = true),
@@ -555,7 +567,7 @@ private fun MoreTools(state: StudioUiState, position: State<Long>, onTool: (Tool
     val index = state.clips.indexOfFirst { it.id == clip }
     val forClip = listOf(Tool.ANIMATE, Tool.MUTE, Tool.FREEZE, Tool.REPLACE, Tool.DUPLICATE, Tool.DELETE, Tool.EARLIER, Tool.LATER)
         .filter { (it != Tool.EARLIER || index > 0) && (it != Tool.LATER || index in 0 until state.clips.lastIndex) }
-    ToolGroup(R.string.more_for_video, listOf(Tool.STICKERS, Tool.SHAPE, Tool.ADD_CLIP), false, onTool)
+    ToolGroup(R.string.more_for_video, listOf(Tool.STICKERS, Tool.TRANSITION, Tool.SHAPE, Tool.ADD_CLIP).filter { it != Tool.TRANSITION || state.clips.size > 1 }, false, onTool)
     if (state.clips.isNotEmpty()) ToolGroup(R.string.more_for_clip, forClip, state.clips.getOrNull(index)?.isMuted == true, onTool)
 }
 
@@ -580,7 +592,7 @@ private fun ToolGroup(@StringRes title: Int, tools: List<Tool>, isMuted: Boolean
 
 @Composable
 private fun EditorPanelContent(
-    panel: EditorPanel, tab: Int, state: StudioUiState, viewModel: StudioViewModel, position: State<Long>, frame: Bitmap?,
+    panel: EditorPanel, tab: Int, joinId: String?, state: StudioUiState, viewModel: StudioViewModel, position: State<Long>, frame: Bitmap?,
     onOpenMusicPicker: () -> Unit, onOpenPanel: (EditorPanel?) -> Unit
 ) {
     val project = state.project
@@ -650,6 +662,22 @@ private fun EditorPanelContent(
         }
         EditorPanel.VOLUME -> project.sounds.find { it.id == selected?.id }?.let { sound ->
             VolumePanel(sound) { change -> viewModel.updateSound(sound.id, change) }
+        }
+        EditorPanel.TRANSITION -> {
+            val join = remember(project.clips, joinId) { Joins.of(project.clips).find { it.clipId == joinId } }
+            // Undo can take away one of the two clips.
+            LaunchedEffect(join == null) { if (join == null) onOpenPanel(null) }
+            if (join != null) CompositionLocalProvider(LocalEndGesture provides {
+                viewModel.endGesture()
+                viewModel.playTransition(join.clipId)
+            }) {
+                TransitionPanel(
+                    join, rememberPoster(project.clips.find { it.id == join.clipId }), rememberPoster(project.clips.find { it.id == join.nextId }),
+                    onChoose = { viewModel.setTransition(join.clipId, it) },
+                    onLength = { viewModel.setTransitionLength(join.clipId, it) },
+                    onEverywhere = if (project.clips.size > 2) ({ viewModel.useTransitionEverywhere(join.clipId) }) else null
+                )
+            }
         }
         EditorPanel.MORE -> Unit
     }

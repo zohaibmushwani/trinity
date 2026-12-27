@@ -25,6 +25,8 @@ interface TimelineActions {
     fun onSnap()
     /** The user tapped an empty lane, or the plus after the last clip. */
     fun add(lane: Lane)
+    /** The user tapped the place between the clip with this id and the next one. */
+    fun openJoin(clipId: String)
 }
 
 /**

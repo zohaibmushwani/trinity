@@ -51,6 +51,7 @@ private object NoActions : TimelineActions {
     override fun endDrag() = Unit
     override fun onSnap() = Unit
     override fun add(lane: Lane) = Unit
+    override fun openJoin(clipId: String) = Unit
 }
 
 /** The editor with a sample project and nothing playing. */

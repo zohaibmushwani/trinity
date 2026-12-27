@@ -212,4 +212,24 @@
     <string name="colour_violet">Violet</string>
     <string name="home_first">Make your first video</string>
     <string name="home_continue">Keep editing</string>
+
+    <!-- Transitions between clips -->
+    <string name="tool_transition">Between clips</string>
+    <string name="tool_transitions">Transition</string>
+    <string name="transition_add">Add a transition between these clips</string>
+    <string name="transition_change">Change the transition between these clips</string>
+    <string name="transition_hint">Choose how one clip turns into the next</string>
+    <string name="transition_length">Length</string>
+    <string name="transition_everywhere">Use between all clips</string>
+    <string name="message_transition_everywhere">Added between all clips</string>
+    <string name="transition_none">Plain cut</string>
+    <string name="transition_blend">Blend</string>
+    <string name="transition_black">Through black</string>
+    <string name="transition_flash">Flash</string>
+    <string name="transition_slide">Slide</string>
+    <string name="transition_slide_up">Slide up</string>
+    <string name="transition_zoom">Zoom</string>
+    <string name="transition_circle">Circle</string>
+    <string name="transition_wipe">Wipe</string>
+    <string name="transition_spin">Spin</string>
 </resources>

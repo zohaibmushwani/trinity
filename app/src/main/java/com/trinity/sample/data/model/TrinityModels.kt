@@ -105,13 +105,20 @@ enum class GlEffectType(val folderKey: String, val displayLabel: String) {
     }
 }
 
-enum class TransitionPreset(val label: String, val durationMs: Long) {
-    NONE("None", 0L),
-    FADE("Fade", 450L),
-    DISSOLVE("Dissolve", 500L),
-    SLIDE("Slide", 400L),
-    ZOOM("Zoom", 380L),
-    FLASH("Flash", 300L)
+/** How one clip turns into the next. The order is the same as in kTransitionShader; projects save the name. */
+enum class TransitionPreset(val durationMs: Long) {
+    NONE(0L),
+    /** Down to black and up again. */
+    FADE(800L),
+    /** One picture melts into the other. */
+    DISSOLVE(600L),
+    SLIDE(500L),
+    ZOOM(500L),
+    FLASH(400L),
+    SLIDE_UP(500L),
+    WIPE(600L),
+    CIRCLE(700L),
+    SPIN(600L)
 }
 
 enum class TextStylePreset(val label: String) {
@@ -238,6 +245,8 @@ data class MediaClip(
     val isFromCamera: Boolean = false,
     val isMuted: Boolean = false,
     val transitionAfter: TransitionPreset = TransitionPreset.NONE,
+    /** Wanted length of [transitionAfter]. 0 means its usual length. */
+    val transitionMs: Long = 0L,
     /** Part of [speedCurve] this clip uses. Splitting a clip gives each half its own part. */
     val curveFrom: Float = 0f,
     val curveTo: Float = 1f

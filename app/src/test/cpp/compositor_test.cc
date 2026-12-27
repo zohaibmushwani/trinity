@@ -237,6 +237,52 @@ int main() {
       std::printf("FAILED effect %d is black\n", effect);
     }
   }
+  // Each transition starts with only the first picture and ends with only the
+  // second. Backgrounds belong to their picture.
+  Layer to = Main(top_blue, 90, 160);
+  for (int kind = 1; kind <= 9; ++kind) {
+    to.transition = kind;
+    to.progress = 0;
+    draw({Main(red, 9, 16), to});
+    Expect("transition starts", At(0.5, 0.1), 200, 20, 20);
+    Expect("transition starts at the edge", At(0.98, 0.98), 200, 20, 20);
+    Expect("transition starts at the edge", At(0.02, 0.02), 200, 20, 20);
+    to.progress = 1;
+    draw({Main(red, 9, 16), to});
+    Expect("transition ends", At(0.5, 0.1), 0, 0, 255);
+    Expect("transition ends at the edge", At(0.98, 0.98), 255, 255, 0);
+    Expect("transition ends at the edge", At(0.02, 0.02), 0, 0, 255);
+  }
+  to.progress = 0.5f;
+  const auto halfway = [&](int kind) {
+    to.transition = kind;
+    draw({Main(red, 9, 16), to});
+  };
+  halfway(1);
+  Expect("fade is black in the middle", At(0.5, 0.5), 0, 0, 0);
+  halfway(2);
+  Expect("dissolve mixes evenly", At(0.5, 0.1), 100, 10, 138);
+  halfway(3);
+  Expect("slide pushes to the left", At(0.25, 0.1), 200, 20, 20);
+  Expect("slide comes from the right", At(0.75, 0.1), 0, 0, 255);
+  halfway(5);
+  Expect("flash is white in the middle", At(0.5, 0.5), 255, 255, 255);
+  halfway(6);
+  Expect("slide up pushes up", At(0.5, 0.25), 200, 20, 20);
+  Expect("slide up comes from below", At(0.5, 0.6), 0, 0, 255);
+  halfway(7);
+  Expect("wipe starts at the left", At(0.1, 0.1), 0, 0, 255);
+  Expect("wipe ends at the right", At(0.9, 0.1), 200, 20, 20);
+  halfway(8);
+  Expect("circle opens in the middle", At(0.5, 0.45), 0, 0, 255);
+  Expect("circle leaves the corners", At(0.05, 0.02), 200, 20, 20);
+  to.transition = 2;
+  draw({Main(0, 9, 16), to});
+  Expect("without the first picture the second is whole", At(0.5, 0.1), 0, 0,
+         255);
+  draw({Main(red, 9, 16), to, Overlay(green, 0.5, 0.5, 0.2)});
+  Expect("text stays on top", At(0.5, 0.5), 20, 200, 20);
+
   if (const GLenum gl_error = glGetError(); gl_error != GL_NO_ERROR) {
     ++failures;
     std::printf("FAILED GL error 0x%x\n", gl_error);
