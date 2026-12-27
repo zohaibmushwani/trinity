@@ -70,7 +70,7 @@ import com.trinity.sample.ui.components.GlowBackdrop
 import com.trinity.sample.ui.components.FilterTintOverlay
 import com.trinity.sample.ui.components.RuleOfThirdsGrid
 import com.trinity.sample.ui.theme.StudioBackground
-import com.trinity.sample.ui.theme.StudioBackground
+import com.trinity.sample.ui.theme.StudioDock
 import com.trinity.sample.ui.viewmodel.StudioViewModel
 import java.io.File
 import java.util.concurrent.TimeUnit
