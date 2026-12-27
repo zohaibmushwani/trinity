@@ -49,6 +49,13 @@ class EngineTest {
     }
 
     @Test
+    fun `turned text is drawn turned`() {
+        val text = TextOverlayItem(text = "T", rotationDeg = 30f, startMs = 0, endMs = 2000)
+        val scene = Scene(EditorSnapshot(clips = listOf(clip("a", "/a", 0, 9000)), textOverlays = listOf(text)), emptyList())
+        assertEquals(30f, scene.at(500.0).last().layer.rotation, 0f)
+    }
+
+    @Test
     fun `text captions and overlays are part of the picture while they last`() {
         val scene = Scene(
             EditorSnapshot(

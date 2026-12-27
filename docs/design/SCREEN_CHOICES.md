@@ -6,7 +6,23 @@ Every design was drawn at 360 × 640 dp, a small phone. The comparison asks what
 
 ## Shared look
 
-Light background, large plain labels, and three lane colours used everywhere: blue for video, plum for text, amber for sound. Each lane also has an icon and a name. The video is the most colourful thing on the screen.
+![Three looks](looks.jpg)
+
+The first version had a light background, and the user found it not rich enough. Three richer looks were drawn, and the user chose **A, Screen glow**: a dark studio lit by the colours of the user's own video, one bright colour per tool, and white for whatever is selected. Lane colours are still blue for video, pink for text and amber for sound, each with an icon.
+
+The layouts below were drawn before this choice, so their colours are out of date. The choices of layout still hold.
+
+## How the tools are used
+
+| Action | What the user does | Why |
+|---|---|---|
+| Change a clip | Opens a tool; it works on the clip on screen | Nobody has to learn to select first |
+| Set an amount | Drags one large slider; round buttons choose what it changes | Rows of small sliders are hard to hit on a phone |
+| Try filters | Swipes across the video, or taps a picture of their own frame | The result is seen, not guessed from a name |
+| Place text | Drags it on the video; one corner makes it larger and turns it | Two-finger gestures are hard to find and hard to do |
+| Animate | Stops at a moment and moves the picture; the point is kept | No separate "add point" step to forget |
+| Play or pause | Taps the video | The largest target on the screen |
+| Undo | One tap, always beside the play button | Trying things out must be safe |
 
 ## Home
 
@@ -61,3 +77,5 @@ A readable list where tapping a line jumps to that moment. Timing is also edited
 | ![](mockups/Rtl.png) | ![](mockups/Large.png) |
 
 With larger text, the bottom row shows fewer tools and the rest move under "More". The Arabic wording is a placeholder and needs a native speaker's check.
+
+Photos in the three looks: flower by danielbuechele, temple by vultilion, both from scikit-learn's sample images (CC BY); coffee from scikit-image. They are not part of the app.

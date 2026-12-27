@@ -88,6 +88,8 @@ class TrinityVisualSnapshotTest {
                     onOpenDraft = {},
                     onDuplicateDraft = {},
                     onDeleteDraft = {},
+                    onWatch = {},
+                    onShare = {},
                     onDeleteExport = {}
                 )
             }
@@ -129,7 +131,7 @@ class TrinityVisualSnapshotTest {
     @Test
     fun renderShapePanel() {
         composeRule.setContent {
-            SampleEditor(panel = EditorPanel.SHAPE) { CanvasPanel(CanvasConfig(), {}, {}, {}, { _, _ -> }) }
+            SampleEditor(panel = EditorPanel.SHAPE) { CanvasPanel(CanvasConfig(), null, {}, {}, {}, { _, _ -> }) }
         }
         composeRule.onNodeWithTag("panel_done").assertIsDisplayed()
         saveRootPng("screen_editor_shape")

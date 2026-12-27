@@ -75,3 +75,17 @@ How it is applied: no screen may look odd or plain. Every screen was redrawn wit
 > ui sahi hai leken mai mai expect kar raha tha functionality k sath dunya ki behtareen app banegi jis mai user ko asaani ho look aisy attractive hogi kisi b type ki user usko easily smajhy clean nice look ho koyi wired plainness na ho us mai aap ne jo screens dekeyi hai production k laiaq nahi richness nahi design mai.. interaction blkul easy ho jaisy aapko samjh aati hai har aik interaction look ko re-imagine kar k choose the best and usable one..use sonnet for small routine tasks and opus for hard and haiku for easy repeated tasks.
 
 How it is applied: the look and every interaction are designed again, richer and still clear to any user. Several directions are drawn, and the best and most usable is chosen and built. Small routine work goes to Sonnet, hard work to Opus and easy repeated work to Haiku.
+
+## 2026-12-27, the look is chosen
+
+> A: Screen glow
+
+(Chosen on the question "Choose the look for the whole app (pictures in the next message)")
+
+How it is applied: every screen is a dark studio lit by the colours of the user's own video, with a bright colour for each tool. The parts are in `ui/components/StudioKit.kt` and `GlowBackdrop.kt`.
+
+## 2026-12-27, new tools and easy interaction
+
+> jo ui aap ne dii thi behtareen thi leken ham ne ne tools aur usky sath interaction asaan banana hai.
+
+How it is applied: the look stays. The work goes into tools and how they are used: a tool works on the clip on screen without selecting it first, shows one large slider at a time, and is moved, resized and turned on the video itself. New tools follow, starting with transitions between clips. The reasons are in `docs/design/SCREEN_CHOICES.md`.

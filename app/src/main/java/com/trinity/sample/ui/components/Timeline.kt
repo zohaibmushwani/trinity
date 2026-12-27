@@ -396,7 +396,7 @@ private fun TimelineItem(
 @Composable
 private fun TrimHandle(edge: TrimEdge, inset: Dp, edgePx: () -> Float, description: String, gesture: Modifier) {
     val density = LocalDensity.current
-    val inside = with(density) { 6.dp.toPx() }
+    val inside = with(density) { 7.dp.toPx() } // 1 dp over the item, so that no gap shows
     val touch = with(density) { HandleTouch.toPx() }
     val isStart = edge == TrimEdge.START
     Box(
