@@ -58,7 +58,7 @@ Baqi:
 - `library/` (purana FFmpeg aur x264) delete karna, aur `douyin_quanjiwu.mp3` ke huqooq check karna.
 - Stage 2 se 8 [PLAN.md](PLAN.md) mein hain.
 
-## CapCut study (ADHOORI)
+## CapCut study (mukammal)
 
 Phone par CapCut dekha gaya. Code nahi badla.
 
@@ -70,10 +70,16 @@ Jo pakka ho chuka hai:
 - Normal speed: 0.1x se 100x slider, purani aur nayi duration, aur "Change audio pitch" switch.
 - Speed curve: presets Custom, Montage, Hero, Bullet, Jump Cut. Preset par dobara tap se graph: 0.1x se 10x, beech mein 1x. Points kheench sakte hain, Add beat / Delete beat, aur duration saath badalti hai.
 
-**Abhi baqi (is file ke likhte waqt study chal rahi thi):**
+Doosre round ke nateeje:
 
-- Dekh liye gaye lekin nateeja abhi likha nahi: Crop, Animations, Beats, Filters, Adjust, Effects, Overlay, Captions, Text, Audio.
-- Chal rahe ya baqi: Background, Retouch, Video quality, Ratio, Split, Transitions.
+- **Transitions:** do clips ke jor par chhota button, us se categories wali list khulti hai, aur "Apply to all" hai.
+- **Crop** poori screen leta hai, rotate ka ruler aur ratio ke buttons ke saath.
+- **Ratio** aur **Background** (Color, Image, Blur) neeche ka chhota panel hain.
+- **Text:** likhne ke box ke neeche tabs: Templates, Fonts, Styles, Effects, Animations, Bubbles.
+- **Adjust:** brightness, contrast, saturation. **Beats:** manual aur auto dono.
+- **Animations:** In, Out aur Combo mein bati hui.
+
+**Nahi dekha:** Draw, Text template, Record, Replace aur AI tools ke andar; Retouch (CapCut ne face pehchanne ki ijazat maangi, jo nahi di gayi). Animation ki speed aur exact sizes nahi naapi.
 
 ## FStudio aur BeatViz se sabaq
 
