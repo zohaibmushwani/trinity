@@ -23,6 +23,9 @@ The layouts below were drawn before this choice, so their colours are out of dat
 | Animate | Stops at a moment and moves the picture; the point is kept | No separate "add point" step to forget |
 | Play or pause | Taps the video | The largest target on the screen |
 | Undo | One tap, always beside the play button | Trying things out must be safe |
+| Find a tool | Scrolls one bottom row; a tool with choices opens them in the same place | The way other editors work, so it is already known |
+| Change speed over time | Drags points on a graph, or taps a ready shape | The shape shows where the clip is fast and slow |
+| Join two clips | Taps the button on the cut and picks a moving picture of their own clips | The result is seen before it is chosen |
 
 ## Home
 

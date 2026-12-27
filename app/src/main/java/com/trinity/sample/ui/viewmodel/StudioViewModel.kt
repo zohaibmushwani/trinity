@@ -30,6 +30,7 @@ import com.trinity.sample.data.model.RecordSpeed
 import com.trinity.sample.data.model.SoundItem
 import com.trinity.sample.data.model.SoundKind
 import com.trinity.sample.data.model.SpeedCurvePreset
+import com.trinity.sample.data.model.SpeedPoint
 import com.trinity.sample.data.model.StickerOverlayItem
 import com.trinity.sample.data.model.TextOverlayItem
 import com.trinity.sample.data.model.TextStylePreset
@@ -381,6 +382,15 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             player.pause()
             player.seekTo(join.atMs)
         } else player.playPart((join.atMs - join.halfMs - 500).coerceAtLeast(0), join.atMs + join.halfMs + 400, join.atMs)
+    }
+
+    /** The user's own curve. The points cover what this clip shows, also when it is part of a split one. */
+    fun setClipCurvePoints(id: String, points: List<SpeedPoint>) = gestureOnClip("curve:$id", id) {
+        it.copy(speedCurve = SpeedCurvePreset.CUSTOM, curvePoints = points, curveFrom = 0f, curveTo = 1f)
+    }
+
+    fun setClipVolume(id: String, volume: Float) = gestureOnClip("volume:$id", id) {
+        it.copy(volume = volume.coerceIn(0f, 1f), isMuted = false)
     }
 
     fun toggleClipMuted(id: String) {

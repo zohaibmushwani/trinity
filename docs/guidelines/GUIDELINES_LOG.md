@@ -107,3 +107,21 @@ How it is applied: study only. Results are summarised in `docs/RESTART.md`.
 > plan aur screenshots cloud par rakhy taky batky na kabi aur start ho jaye
 
 How it is applied: `docs/RESTART.md` and the screenshots in `docs/design/screen-glow/`.
+
+## 2026-12-27, a standard editor's tools
+
+> look buhut behtar hua wo more ka button na ho bass saary menu sb menu aur bottom toolpance speed curve har tool aik standard video editor ki tarha ho new features add hoty jayengy sath sath...abi claude ki limit kam hai mai apko batawonga kab start karna hai again dosry projects chal rahi hai uski priority zyada hai
+
+How it is applied: there is no More button. Every tool is in one bottom row that scrolls sideways, and sub menus open in the same place with a back button. Speed has Normal and Curve, and the curve has points that can be dragged.
+
+## 2026-12-27, a smaller model
+
+> chota model sonnect use kara kar mere tokens save kari leken kaam acha karna hai
+
+## 2026-12-27, premium features
+
+> jo premium chezain hai wo tu sekhni he sekhni hai k wo kaisy bana karti hai barri companies kaisy ye app bana laity hai i just want a perfect trinity world class app.
+
+## 2026-12-27, start again
+
+> new updates start kar dai

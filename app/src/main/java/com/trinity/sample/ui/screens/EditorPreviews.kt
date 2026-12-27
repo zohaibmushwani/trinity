@@ -60,7 +60,8 @@ internal fun SampleEditor(
     project: EditorSnapshot = SampleProject,
     selection: ItemRef? = null,
     panel: EditorPanel? = null,
-    panelContent: @Composable (EditorPanel, Int) -> Unit = { _, _ -> }
+    menu: ToolMenu = if (selection == null) ToolMenu.MAIN else ToolMenu.CLIP,
+    panelContent: @Composable (EditorPanel) -> Unit = {}
 ) {
     val position = remember { mutableLongStateOf(if (project.clips.isEmpty()) 0L else 8600L) }
     val timeline = remember { TimelineState(NoActions) }
@@ -68,7 +69,7 @@ internal fun SampleEditor(
         EditorLayout(
             state = StudioUiState(project = project, selection = selection, projectTitle = "Making chai", canUndo = true),
             position = position, isPlaying = false, picture = null, panel = panel,
-            onOpenPanel = {}, onBack = {}, onSave = {}, onRename = {}, onPlayPause = {}, onUndo = {}, onRedo = {}, onTool = {},
+            onOpenPanel = {}, onBack = {}, onSave = {}, onRename = {}, onPlayPause = {}, onUndo = {}, onRedo = {}, menu = menu, onCloseMenu = {}, onTool = {},
             preview = { Box(Modifier.fillMaxSize().background(SoundAmber)) },
             timeline = { modifier ->
                 Timeline(

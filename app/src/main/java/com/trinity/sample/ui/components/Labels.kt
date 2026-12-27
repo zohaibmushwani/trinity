@@ -36,6 +36,7 @@ val SpeedCurvePreset.labelRes: Int
         SpeedCurvePreset.JUMP_CUT -> R.string.curve_jump
         SpeedCurvePreset.FLASH_IN -> R.string.curve_fast_start
         SpeedCurvePreset.FLASH_OUT -> R.string.curve_fast_end
+        SpeedCurvePreset.CUSTOM -> R.string.curve_custom
     }
 
 @get:StringRes

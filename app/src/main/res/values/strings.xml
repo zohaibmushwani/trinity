@@ -232,4 +232,15 @@
     <string name="transition_circle">Circle</string>
     <string name="transition_wipe">Wipe</string>
     <string name="transition_spin">Spin</string>
+
+    <!-- Bottom tool rows and speed curve -->
+    <string name="tool_edit">Edit</string>
+    <string name="tool_add_text">Add text</string>
+    <string name="tool_curve">Curve</string>
+    <string name="tool_speed_normal">Normal</string>
+    <string name="curve_none">None</string>
+    <string name="curve_custom">Your curve</string>
+    <string name="curve_delete_point">Remove point</string>
+    <string name="curve_graph">Speed graph. Drag a point up to go faster, down to go slower. Tap the line to add a point</string>
+    <string name="speed_new_length">Length %1$s to %2$s</string>
 </resources>

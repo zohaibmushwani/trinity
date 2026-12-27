@@ -66,8 +66,13 @@ enum class SpeedCurvePreset(
     BULLET("Bullet", "Sharp freeze", listOf(0f to 1.2f, 0.25f to 0.3f, 0.75f to 0.3f, 1f to 1.5f)),
     JUMP_CUT("Jump Cut", "Punch ramp", listOf(0f to 2.8f, 0.2f to 0.6f, 0.5f to 2.6f, 0.8f to 0.6f, 1f to 2.2f)),
     FLASH_IN("Flash In", "Fast start", listOf(0f to 3.2f, 0.35f to 1.0f, 1f to 1.0f)),
-    FLASH_OUT("Flash Out", "Fast exit", listOf(0f to 1.0f, 0.65f to 1.0f, 1f to 3.2f))
+    FLASH_OUT("Flash Out", "Fast exit", listOf(0f to 1.0f, 0.65f to 1.0f, 1f to 3.2f)),
+    /** The user's own points, kept in [MediaClip.curvePoints]. */
+    CUSTOM("Your own", "", listOf(0f to 1f, 1f to 1f))
 }
+
+/** A point of the user's own speed curve: [at] is the share of the clip, from 0 to 1. */
+data class SpeedPoint(val at: Float, val speed: Float)
 
 data class KeyframeItem(
     val id: String = UUID.randomUUID().toString(),
@@ -249,14 +254,17 @@ data class MediaClip(
     val transitionMs: Long = 0L,
     /** Part of [speedCurve] this clip uses. Splitting a clip gives each half its own part. */
     val curveFrom: Float = 0f,
-    val curveTo: Float = 1f
+    val curveTo: Float = 1f,
+    val curvePoints: List<SpeedPoint> = emptyList()
 ) {
     /** Speed over the clip as (share of the source, speed), linear in 1/speed between points. */
     val speedPoints: List<Pair<Float, Float>>
         get() {
             val flat = if (speed.isFinite() && speed > 0f && !isFreezeFrame) speed.coerceIn(0.25f, 4f) else 1f
             if (isFreezeFrame || speedCurve == SpeedCurvePreset.NONE) return listOf(0f to flat, 1f to flat)
-            val points = speedCurve.points
+            val points = if (speedCurve == SpeedCurvePreset.CUSTOM && curvePoints.size >= 2) {
+                curvePoints.map { it.at to it.speed }
+            } else speedCurve.points
             if (curveFrom <= 0f && curveTo >= 1f || curveTo <= curveFrom) return points
             fun speedAt(at: Float): Float {
                 val i = points.indexOfFirst { it.first >= at }.coerceAtLeast(1)

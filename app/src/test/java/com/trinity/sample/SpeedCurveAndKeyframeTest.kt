@@ -1,5 +1,11 @@
 package com.trinity.sample
 
+import com.trinity.sample.domain.engine.TimelineEditor
+import com.trinity.sample.domain.engine.ItemRef
+import com.trinity.sample.domain.engine.ItemKind
+import com.trinity.sample.data.model.SpeedPoint
+import com.trinity.sample.data.model.MediaClip
+import com.trinity.sample.data.model.EditorSnapshot
 import com.trinity.sample.data.model.CanvasScaleMode
 import com.trinity.sample.data.model.KeyframeItem
 import com.trinity.sample.data.model.SpeedCurvePreset
@@ -65,5 +71,17 @@ class SpeedCurveAndKeyframeTest {
         assertEquals(2200L, InterpolationEngine.snapToNearestBeat(2110L, beats, thresholdMs = 160L))
         assertEquals(1500L, InterpolationEngine.snapToNearestBeat(1500L, beats, thresholdMs = 160L))
         assertEquals(1234L, InterpolationEngine.snapToNearestBeat(1234L, emptyList(), thresholdMs = 160L))
+    }
+
+    @Test
+    fun `the user's own curve sets the length and survives a split`() {
+        val clip = MediaClip(
+            id = "a", path = "/a", displayName = "a", durationMs = 10_000,
+            speedCurve = SpeedCurvePreset.CUSTOM, curvePoints = listOf(SpeedPoint(0f, 2f), SpeedPoint(1f, 2f))
+        )
+        assertEquals(5_000L, clip.effectiveDurationMs)
+        val project = EditorSnapshot(clips = listOf(clip))
+        val halves = TimelineEditor.split(project, ItemRef(ItemKind.CLIP, "a"), 2_000L, "b").clips
+        assertEquals(listOf(2_000L, 3_000L), halves.map { it.effectiveDurationMs })
     }
 }

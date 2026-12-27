@@ -150,6 +150,19 @@ object StudioIcons {
         }
     }
 
+    /** A line that rises and falls, with a point on it. */
+    val Curve: ImageVector by lazy {
+        icon("Curve") {
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round) {
+                moveTo(3f, 17f); curveTo(8f, 17f, 8f, 7f, 12f, 7f); curveTo(16f, 7f, 16f, 17f, 21f, 17f)
+            }
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(9.5f, 7f); arcToRelative(2.5f, 2.5f, 0f, isMoreThanHalf = true, isPositiveArc = false, dx1 = 5f, dy1 = 0f)
+                arcToRelative(2.5f, 2.5f, 0f, isMoreThanHalf = true, isPositiveArc = false, dx1 = -5f, dy1 = 0f); close()
+            }
+        }
+    }
+
     /** A strip of film. */
     val Clip: ImageVector by lazy {
         icon("Clip") {

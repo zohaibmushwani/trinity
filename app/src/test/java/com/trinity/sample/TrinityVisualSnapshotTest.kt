@@ -131,7 +131,7 @@ class TrinityVisualSnapshotTest {
     @Test
     fun renderShapePanel() {
         composeRule.setContent {
-            SampleEditor(panel = EditorPanel.SHAPE) { _, _ -> CanvasPanel(CanvasConfig(), null, {}, {}, {}, { _, _ -> }) }
+            SampleEditor(panel = EditorPanel.SHAPE) { CanvasPanel(CanvasConfig(), null, {}, {}, {}, { _, _ -> }) }
         }
         composeRule.onNodeWithTag("panel_done").assertIsDisplayed()
         saveRootPng("screen_editor_shape")
