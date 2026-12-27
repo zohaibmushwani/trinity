@@ -52,6 +52,11 @@ jobs:
             echo "::warning::No DEBUG_KEYSTORE_BASE64 secret, so this APK is signed with a new key."
           fi
 
+      - name: Graphics libraries for the engine tests
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libegl-dev libgles-dev libegl-mesa0 libgl1-mesa-dri > /dev/null
+
       - name: Engine tests
         run: bash app/src/test/cpp/run_host_tests.sh
 
