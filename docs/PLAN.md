@@ -1,6 +1,6 @@
 # Trinity editor plan
 
-Status: waiting for approval. No stage 1 code is written until then.
+Status: approved on 2026-12-27; stage 1 is partly built and coding is on hold. To restart, read [RESTART.md](RESTART.md) first.
 
 The work is on the Compose editor added in commit `c224e2f`. The older sample app is in `legacy/` and is not being developed.
 
