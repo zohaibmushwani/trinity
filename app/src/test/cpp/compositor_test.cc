@@ -237,6 +237,29 @@ int main() {
       std::printf("FAILED effect %d is black\n", effect);
     }
   }
+  // Effects cover the whole frame, background included, and stay upright.
+  Layer wide = Main(red, 160, 90, ScaleMode::kFit);
+  wide.background_top = wide.background_bottom = {0, 0, 0};
+  wide.effect = 2;  // Two copies, one above the other.
+  draw({wide});
+  Expect("split fills the top half", At(0.5, 0.25), 200, 20, 20);
+  Expect("split fills the bottom half", At(0.5, 0.75), 200, 20, 20);
+  Layer halves = Main(top_blue, 90, 160);
+  halves.effect = 2;
+  draw({halves});
+  Expect("each copy is upright", At(0.5, 0.1), 0, 0, 255);
+  Expect("each copy is upright", At(0.5, 0.4), 255, 255, 0);
+  Expect("each copy is upright", At(0.5, 0.6), 0, 0, 255);
+  Expect("each copy is upright", At(0.5, 0.9), 255, 255, 0);
+  Layer dark = Main(red, 160, 90, ScaleMode::kFit);
+  dark.background_top = dark.background_bottom = {0, 1, 0};
+  dark.vignette = 1;
+  draw({dark});
+  if (At(0.02, 0.02).g > 120) {
+    ++failures;
+    std::printf("FAILED vignette reaches the corners of the frame\n");
+  }
+
   // Each transition starts with only the first picture and ends with only the
   // second. Backgrounds belong to their picture.
   Layer to = Main(top_blue, 90, 160);

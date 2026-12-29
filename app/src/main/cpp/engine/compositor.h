@@ -62,6 +62,7 @@ class Compositor {
 
  private:
   void DrawMain(const Layer& layer);
+  void DrawPicture(const Layer& layer);
   void DrawTransition(const Layer& from, const Layer& to);
   void PrepareScenes();
   void DrawOverlay(const Layer& layer);
@@ -74,10 +75,12 @@ class Compositor {
   GLuint overlay_[2] = {0, 0};
   GLuint gradient_ = 0;
   GLuint transition_ = 0;
+  GLuint effect_ = 0;
   GLuint blank_ = 0;
-  // Both sides of a transition are drawn here first. Made when first needed.
-  GLuint scene_textures_[2] = {0, 0};
-  GLuint scene_framebuffers_[2] = {0, 0};
+  // 0 and 1 hold the two sides of a transition, 2 the picture an effect works
+  // on. Made when first needed.
+  GLuint scene_textures_[3] = {0, 0, 0};
+  GLuint scene_framebuffers_[3] = {0, 0, 0};
   int scene_width_ = 0;
   int scene_height_ = 0;
   float width_ = 1;

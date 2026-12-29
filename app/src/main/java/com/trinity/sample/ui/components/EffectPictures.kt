@@ -35,7 +35,14 @@ fun EffectPicture(effect: GlEffectType, frame: ImageBitmap?, modifier: Modifier 
             GlEffectType.SPLIT_4 -> grid(frame, 2, 2)
             GlEffectType.SPLIT_6 -> grid(frame, 2, 3)
             GlEffectType.SPLIT_9 -> grid(frame, 3, 3)
-            GlEffectType.MONO_SPLIT -> bands(frame) { picture(frame, look = grey) }
+            GlEffectType.MONO_SPLIT -> {
+                grid(frame, 1, 3)
+                for (top in listOf(0f, size.height * 2 / 3)) {
+                    clipRect(0f, top, size.width, top + size.height / 3) {
+                        picture(frame, area = Size(size.width, size.height / 3), at = Offset(0f, top), look = grey)
+                    }
+                }
+            }
             GlEffectType.BLUR_SPLIT -> bands(frame) {
                 // A few shifted copies look like a blur at this size.
                 for (i in 0..8) picture(frame, dx = (i % 3 - 1) * size.width * 0.05f, dy = (i / 3 - 1) * size.width * 0.05f, alpha = 0.35f)

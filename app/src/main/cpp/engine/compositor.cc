@@ -116,6 +116,9 @@ std::string Compositor::Init(bool support_external) {
   if (error.empty()) {
     transition_ = Link(std::string(kPrecision) + kTransitionShader, &error);
   }
+  if (error.empty()) {
+    effect_ = Link(std::string(kPrecision) + kEffectShader, &error);
+  }
   if (!error.empty()) {
     Release();
     return error;
@@ -132,17 +135,17 @@ std::string Compositor::Init(bool support_external) {
 
 void Compositor::Release() {
   for (GLuint* program : {&video_[0], &video_[1], &overlay_[0], &overlay_[1],
-                          &gradient_, &transition_}) {
+                          &gradient_, &transition_, &effect_}) {
     if (*program) glDeleteProgram(*program);
     *program = 0;
   }
   if (blank_) glDeleteTextures(1, &blank_);
   blank_ = 0;
   if (scene_textures_[0]) {
-    glDeleteFramebuffers(2, scene_framebuffers_);
-    glDeleteTextures(2, scene_textures_);
+    glDeleteFramebuffers(3, scene_framebuffers_);
+    glDeleteTextures(3, scene_textures_);
   }
-  scene_textures_[0] = scene_textures_[1] = 0;
+  for (GLuint& texture : scene_textures_) texture = 0;
   scene_width_ = scene_height_ = 0;
 }
 
@@ -175,7 +178,33 @@ void Compositor::Draw(const std::vector<Layer>& layers, int width,
   }
 }
 
+// An effect or a vignette needs the whole main picture first.
 void Compositor::DrawMain(const Layer& layer) {
+  if (layer.effect == 0 && layer.vignette <= 0.005f) {
+    DrawPicture(layer);
+    return;
+  }
+  GLint target = 0;
+  glGetIntegerv(GL_FRAMEBUFFER_BINDING, &target);
+  PrepareScenes();
+  glBindFramebuffer(GL_FRAMEBUFFER, scene_framebuffers_[2]);
+  glClear(GL_COLOR_BUFFER_BIT);
+  DrawPicture(layer);
+  glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(target));
+  glUseProgram(effect_);
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, scene_textures_[2]);
+  glUniform1i(glGetUniformLocation(effect_, "uTexture"), 0);
+  glUniform1i(glGetUniformLocation(effect_, "uEffectType"), layer.effect);
+  Set(effect_, "uTime", layer.effect_seconds);
+  Set(effect_, "uAspect", width_ / height_);
+  Set(effect_, "uVignette", layer.vignette);
+  Set(effect_, "uMvpMatrix", kIdentity);
+  Set(effect_, "uTexMatrix", kIdentity);
+  DrawQuad();
+}
+
+void Compositor::DrawPicture(const Layer& layer) {
   const float w = std::max(1.0f, layer.width);
   const float h = std::max(1.0f, layer.height);
   const float fill = std::max(width_ / w, height_ / h);
@@ -200,14 +229,14 @@ void Compositor::PrepareScenes() {
   const int width = static_cast<int>(width_);
   const int height = static_cast<int>(height_);
   if (!scene_textures_[0]) {
-    glGenTextures(2, scene_textures_);
-    glGenFramebuffers(2, scene_framebuffers_);
+    glGenTextures(3, scene_textures_);
+    glGenFramebuffers(3, scene_framebuffers_);
   }
   if (width == scene_width_ && height == scene_height_) return;
   scene_width_ = width;
   scene_height_ = height;
   glActiveTexture(GL_TEXTURE0);
-  for (int i = 0; i < 2; ++i) {
+  for (int i = 0; i < 3; ++i) {
     glBindTexture(GL_TEXTURE_2D, scene_textures_[i]);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -274,14 +303,11 @@ void Compositor::DrawVideoPass(const Layer& layer, const Matrix& mvp,
   Set(program, "uContrast", layer.contrast);
   Set(program, "uSaturation", layer.saturation);
   Set(program, "uWarmth", layer.warmth);
-  Set(program, "uVignette", layer.vignette);
   Set(program, "uSharpen", layer.sharpen);
   Set(program, "uFallbackTint", layer.tint);
   Set(program, "uFallbackContrast", layer.filter_contrast);
   Set(program, "uFallbackSaturation", layer.filter_saturation);
   Set(program, "uFallbackBrightness", layer.filter_brightness);
-  glUniform1i(glGetUniformLocation(program, "uEffectType"), layer.effect);
-  Set(program, "uTime", layer.effect_seconds);
   Set(program, "uOpacity",
       blur_pass ? 1.0f : std::clamp(layer.opacity, 0.0f, 1.0f));
   Set(program, "uIsBlurPass", blur_pass ? 1.0f : 0.0f);

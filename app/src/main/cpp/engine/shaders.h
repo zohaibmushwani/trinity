@@ -101,6 +101,109 @@ void main() {
 }
 )";
 
+// Effects and vignette. They work on the finished main picture, background
+// included, so they always cover the whole frame and are never sideways.
+constexpr char kEffectShader[] = R"(
+uniform sampler2D uTexture;
+uniform int uEffectType;
+uniform float uTime;
+uniform float uAspect;  // Width divided by height.
+uniform float uVignette;
+varying vec2 vScreenUv;
+
+vec3 pick(vec2 uv) { return texture2D(uTexture, clamp(uv, 0.0, 1.0)).rgb; }
+
+// Zoomed about the middle, so that shifted colours never smear the edges.
+vec2 zoomed(vec2 uv, float zoom) { return (uv - 0.5) / zoom + 0.5; }
+
+// A grid of copies. Each cell shows the middle of the picture, never squashed.
+vec2 cell(vec2 uv, float columns, float rows) {
+  vec2 local = fract(min(uv, 0.9999) * vec2(columns, rows)) - 0.5;
+  vec2 keep = vec2(min(1.0, rows / columns), min(1.0, columns / rows));
+  return local * keep + 0.5;
+}
+
+vec3 blurred(vec2 uv) {
+  vec2 radius = vec2(0.028, 0.028 * uAspect);
+  vec3 sum = pick(uv);
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.7853982;
+    vec2 d = vec2(cos(a), sin(a)) * radius;
+    sum += pick(uv + d) + pick(uv + d * 0.5);
+  }
+  return sum / 17.0;
+}
+
+vec3 split(vec2 uv, float dx, float dy) {
+  return vec3(pick(uv + vec2(dx, dy)).r, pick(uv).g, pick(uv - vec2(dx, dy)).b);
+}
+
+float hash12(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float grey(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+
+void main() {
+  vec2 uv = vScreenUv;
+  float t = uTime;
+  vec3 color;
+  // GlEffectType.ordinal: 0 none, 1 flash, 2..6 split in 2, 3, 4, 6, 9,
+  // 7 mono split, 8 blur split, 9 soul, 10 shake, 11 glitch, 12 zoom,
+  // 13 70s, 14 x-signal, 15 vertigo.
+  if (uEffectType == 1) {
+    float flash = pow(max(0.0, sin(fract(t * 2.5) * 3.14159)), 2.2) * 0.85;
+    color = mix(pick(uv), vec3(1.0), flash);
+  } else if (uEffectType == 2) {
+    color = pick(cell(uv, 1.0, 2.0));
+  } else if (uEffectType == 3) {
+    color = pick(cell(uv, 1.0, 3.0));
+  } else if (uEffectType == 4) {
+    color = pick(cell(uv, 2.0, 2.0));
+  } else if (uEffectType == 5) {
+    color = pick(cell(uv, 2.0, 3.0));
+  } else if (uEffectType == 6) {
+    color = pick(cell(uv, 3.0, 3.0));
+  } else if (uEffectType == 7) {
+    color = pick(cell(uv, 1.0, 3.0));
+    if (abs(uv.y - 0.5) > 0.1667) color = vec3(grey(color));
+  } else if (uEffectType == 8) {
+    color = abs(uv.y - 0.5) > 0.25 ? blurred(zoomed(uv, 1.3)) * 0.85 : pick(uv);
+  } else if (uEffectType == 9) {
+    float phase = fract(t * 1.4);
+    color = mix(pick(uv), pick(zoomed(uv, 1.0 + phase * 0.65)), (1.0 - phase) * 0.65);
+  } else if (uEffectType == 10) {
+    float beat = sin(fract(t * 2.2) * 3.14159);
+    color = split(zoomed(uv, 1.04 + beat * 0.14), 0.015 * beat, 0.0);
+  } else if (uEffectType == 11) {
+    float jitter = hash12(vec2(floor(uv.y * 28.0), floor(t * 18.0)));
+    float shift = (jitter - 0.5) * 0.065 * step(0.62, jitter);
+    color = split(zoomed(uv, 1.1) + vec2(shift, 0.0), 0.012, 0.0);
+    color *= 0.92 + 0.08 * sin(uv.y * 160.0 + t * 40.0);
+  } else if (uEffectType == 12) {
+    color = pick(zoomed(uv, 1.0 + (0.5 - 0.5 * cos(t * 3.14159 * 1.4)) * 0.35));
+  } else if (uEffectType == 13) {
+    color = pick(zoomed(uv, 1.02) + vec2(sin(t * 6.0) * 0.004, 0.0));
+    color = mix(vec3(grey(color)), color, 0.72);
+    color = color * vec3(1.12, 1.01, 0.84) + vec3(0.05, 0.02, -0.02);
+    color += (hash12(uv * 240.0 + t * 13.0) - 0.5) * 0.08;
+    color *= 0.95 + 0.05 * sin(uv.y * 220.0);
+  } else if (uEffectType == 14) {
+    float wave = sin(t * 14.0 + uv.y * 22.0) * 0.008;
+    color = split(zoomed(uv, 1.08), wave + 0.018, 0.004);
+  } else if (uEffectType == 15) {
+    color = split(zoomed(uv, 1.1), sin(t * 5.0) * 0.02 + 0.02, 0.006) * vec3(1.1, 0.92, 1.15);
+  } else {
+    color = pick(uv);
+  }
+  if (uVignette > 0.005) {
+    float dist = length(vScreenUv - 0.5) * 1.42;
+    color *= clamp(1.0 - smoothstep(0.45, 1.15, dist) * uVignette, 0.0, 1.0);
+  }
+  gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+}
+)";
+
 // Text, stickers, images and picture-in-picture: no colour changes.
 constexpr char kOverlayShader[] = R"(
 uniform float uOpacity;
@@ -125,7 +228,6 @@ uniform float uBrightness;
 uniform float uContrast;
 uniform float uSaturation;
 uniform float uWarmth;
-uniform float uVignette;
 uniform float uSharpen;
 
 uniform vec3 uFallbackTint;
@@ -133,8 +235,6 @@ uniform float uFallbackContrast;
 uniform float uFallbackSaturation;
 uniform float uFallbackBrightness;
 
-uniform int uEffectType;
-uniform float uTime;
 uniform float uOpacity;
 uniform float uIsBlurPass;
 uniform float uBlurRadius;
@@ -184,10 +284,6 @@ vec3 applyLut512(vec3 color) {
     return mix(c0, c1, fract(blueColor));
 }
 
-float hash12(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
 void main() {
     if (uIsBlurPass > 0.5) {
         vec3 blurred = sampleBlurred(vTexCoord, uBlurRadius);
@@ -200,119 +296,16 @@ void main() {
     }
 
     vec2 uv = vTexCoord;
-    vec3 color;
-    float t = uTime;
-
-    // Effect Type IDs match GlEffectType.ordinal
-    // 0:NONE 1:FLASH_WHITE 2:SPLIT_2 3:SPLIT_3 4:SPLIT_4 5:SPLIT_6 6:SPLIT_9
-    // 7:MONO_SPLIT 8:BLUR_SPLIT 9:SOUL_SCALE 10:SHAKE 11:GLITCH 12:ZOOM_IN_OUT
-    // 13:VINTAGE_70S 14:X_SIGNAL 15:RED_BLUE_VERTIGO
-    if (uEffectType == 2) {
-        vec2 s = vec2(uv.x, fract(uv.y * 2.0));
-        color = sampleVideo(s);
-    } else if (uEffectType == 3) {
-        vec2 s = vec2(uv.x, fract(uv.y * 3.0));
-        color = sampleVideo(s);
-    } else if (uEffectType == 4) {
-        vec2 s = fract(uv * 2.0);
-        color = sampleVideo(s);
-    } else if (uEffectType == 5) {
-        vec2 s = vec2(fract(uv.x * 2.0), fract(uv.y * 3.0));
-        color = sampleVideo(s);
-    } else if (uEffectType == 6) {
-        vec2 s = fract(uv * 3.0);
-        color = sampleVideo(s);
-    } else if (uEffectType == 7) {
-        vec2 s = vec2(uv.x, fract(uv.y * 3.0));
-        color = sampleVideo(s);
-        float band = floor(uv.y * 3.0);
-        if (band < 0.5 || band > 1.5) {
-            float gray = dot(color, vec3(0.299, 0.587, 0.114));
-            color = vec3(gray);
-        }
-    } else if (uEffectType == 8) {
-        if (uv.y < 0.25 || uv.y > 0.75) {
-            color = sampleBlurred(uv, 6.0);
-        } else {
-            color = sampleVideo(uv);
-        }
-    } else if (uEffectType == 9) {
-        // Soul scale echoing ghost zoom
-        float phase = fract(t * 1.4);
-        float scale = 1.0 + phase * 0.65;
-        vec2 ghostUv = (uv - 0.5) / scale + 0.5;
-        vec3 base = sampleVideo(uv);
-        vec3 ghost = sampleVideo(ghostUv);
-        float alpha = (1.0 - phase) * 0.65;
-        color = mix(base, ghost, alpha);
-    } else if (uEffectType == 10) {
-        // Shake RGB split + pulse zoom
-        float pulse = fract(t * 2.2);
-        float zoom = 1.0 + sin(pulse * 3.14159) * 0.16;
-        vec2 zUv = (uv - 0.5) / zoom + 0.5;
-        float shift = 0.015 * sin(pulse * 3.14159);
-        float r = sampleVideo(zUv + vec2(shift, 0.0)).r;
-        float g = sampleVideo(zUv).g;
-        float b = sampleVideo(zUv - vec2(shift, 0.0)).b;
-        color = vec3(r, g, b);
-    } else if (uEffectType == 11) {
-        // Glitch / skinNeedling scanline jitter + RGB drift
-        float jitter = hash12(vec2(floor(uv.y * 28.0), floor(t * 18.0)));
-        float offsetX = (jitter - 0.5) * 0.065 * step(0.62, jitter);
-        float r = sampleVideo(uv + vec2(offsetX + 0.012, 0.0)).r;
-        float g = sampleVideo(uv + vec2(offsetX, 0.0)).g;
-        float b = sampleVideo(uv + vec2(offsetX - 0.012, 0.0)).b;
-        color = vec3(r, g, b);
-        float scan = 0.92 + 0.08 * sin(uv.y * 160.0 + t * 40.0);
-        color *= scan;
-    } else if (uEffectType == 12) {
-        // Smooth zoom in/out breathing
-        float zoom = 1.0 + (0.5 - 0.5 * cos(t * 3.14159 * 1.4)) * 0.35;
-        vec2 zUv = (uv - 0.5) / zoom + 0.5;
-        color = sampleVideo(zUv);
-    } else if (uEffectType == 13) {
-        // 70s VHS warm fade, jitter & subtle film grain
-        float roll = sin(t * 6.0) * 0.004;
-        vec2 vUv = uv + vec2(roll, 0.0);
-        color = sampleVideo(vUv);
-        float luma = dot(color, vec3(0.299, 0.587, 0.114));
-        color = mix(vec3(luma), color, 0.72);
-        color = color * vec3(1.12, 1.01, 0.84) + vec3(0.05, 0.02, -0.02);
-        float grain = (hash12(uv * 240.0 + t * 13.0) - 0.5) * 0.08;
-        color += grain;
-        color *= (0.95 + 0.05 * sin(uv.y * 220.0));
-    } else if (uEffectType == 14) {
-        // X-Signal cyan/red horizontal drift
-        float wave = sin(t * 14.0 + uv.y * 22.0) * 0.008;
-        float r = sampleVideo(uv + vec2(wave + 0.018, 0.004)).r;
-        float g = sampleVideo(uv + vec2(wave, 0.0)).g;
-        float b = sampleVideo(uv - vec2(wave + 0.018, 0.004)).b;
-        color = vec3(r, g, b);
-    } else if (uEffectType == 15) {
-        // Red/Blue Vertigo dual offset + subtle sway
-        float sway = sin(t * 5.0) * 0.02;
-        float r = sampleVideo(uv + vec2(sway + 0.02, 0.006)).r;
-        float g = sampleVideo(uv).g;
-        float b = sampleVideo(uv - vec2(sway + 0.02, 0.006)).b;
-        color = vec3(r * 1.1, g * 0.92, b * 1.15);
-    } else {
-        color = sampleVideo(uv);
-        if (uSharpen > 0.01) {
-            vec2 tex = max(uTexelSize, vec2(0.0015));
-            vec3 blur = (
-                sampleVideo(uv + vec2(tex.x, 0.0)) +
-                sampleVideo(uv - vec2(tex.x, 0.0)) +
-                sampleVideo(uv + vec2(0.0, tex.y)) +
-                sampleVideo(uv - vec2(0.0, tex.y))
-            ) * 0.25;
-            color = clamp(color + (color - blur) * (uSharpen * 1.4), 0.0, 1.0);
-        }
-    }
-
-    // Flash white overlay burst
-    if (uEffectType == 1) {
-        float flash = pow(max(0.0, sin(fract(t * 2.5) * 3.14159)), 2.2) * 0.85;
-        color = mix(color, vec3(1.0), flash);
+    vec3 color = sampleVideo(uv);
+    if (uSharpen > 0.01) {
+        vec2 tex = max(uTexelSize, vec2(0.0015));
+        vec3 blur = (
+            sampleVideo(uv + vec2(tex.x, 0.0)) +
+            sampleVideo(uv - vec2(tex.x, 0.0)) +
+            sampleVideo(uv + vec2(0.0, tex.y)) +
+            sampleVideo(uv - vec2(0.0, tex.y))
+        ) * 0.25;
+        color = clamp(color + (color - blur) * (uSharpen * 1.4), 0.0, 1.0);
     }
 
     // Apply real 512x512 RGB LUT or fallback tint curve
@@ -335,14 +328,6 @@ void main() {
     // Warmth shifts red up / blue down
     color.r += uWarmth * 0.18;
     color.b -= uWarmth * 0.18;
-
-    // Vignette
-    if (uVignette > 0.005) {
-        vec2 d = vScreenUv - 0.5;
-        float dist = length(d) * 1.42;
-        float vig = 1.0 - smoothstep(0.45, 1.15, dist) * uVignette;
-        color *= clamp(vig, 0.0, 1.0);
-    }
 
     gl_FragColor = vec4(clamp(color, 0.0, 1.0) * uOpacity, uOpacity);
 }
