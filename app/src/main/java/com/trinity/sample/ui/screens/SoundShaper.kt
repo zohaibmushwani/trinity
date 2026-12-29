@@ -69,7 +69,7 @@ private const val LongestFadeMs = 5000L
 fun SoundShaper(
     path: String, sourceMs: Long, fromMs: Long, toMs: Long, lengthMs: Long, volume: Float, muted: Boolean,
     fadeInMs: Long, fadeOutMs: Long, load: suspend (String) -> List<Float>,
-    onVolume: (Float) -> Unit, onFades: (Long, Long) -> Unit, onToggleMute: () -> Unit
+    onVolume: (Float) -> Unit, onFades: (Long, Long) -> Unit, onToggleMute: () -> Unit, onReset: () -> Unit
 ) {
     var levels by remember(path) { mutableStateOf(emptyList<Float>()) }
     LaunchedEffect(path) { levels = load(path) }
@@ -99,9 +99,7 @@ fun SoundShaper(
                 end()
             }, Modifier.testTag("sound_soft_ends"))
             ToolActionChip(Icons.Rounded.Refresh, stringResource(R.string.sound_reset), {
-                onVolume(1f)
-                end()
-                onFades(0L, 0L)
+                onReset()
                 end()
             })
         }

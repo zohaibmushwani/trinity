@@ -49,6 +49,7 @@ import com.trinity.sample.engine.Waveform
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToLong
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -135,6 +136,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private var lastSaved: Saved? = null
 
     init {
+        // A recording ends with the video, or when the video is paused. Not immediate, so that a
+        // jump, which pauses and plays again at once, does not count.
+        viewModelScope.launch(Dispatchers.Main) {
+            player.isPlaying.collect { if (!it && voiceoverRecorder.isRecording) stopVoiceoverRecording() }
+        }
         viewModelScope.launch {
             val filters = catalogRepo.loadFilters()
             val effects = catalogRepo.loadEffects()
@@ -398,6 +404,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         it.copy(fadeInMs = fadeInMs.coerceAtLeast(0L), fadeOutMs = fadeOutMs.coerceAtLeast(0L))
     }
 
+    fun resetClipSound(id: String) = editClip(id) { it.copy(volume = 1f, isMuted = false, fadeInMs = 0L, fadeOutMs = 0L) }
+
     fun setDuckMusic(on: Boolean) = edit { it.copy(duckMusic = on) }
 
     fun toggleClipMuted(id: String) {
@@ -649,14 +657,20 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun startVoiceoverRecording() {
         player.pause()
+        // The video plays while the voice is recorded, so that one can talk to what is seen.
+        if (playheadMs >= _uiState.value.project.totalDurationMs - 50) player.seekTo(0L)
         voiceoverRecorder.start(playheadMs)
-            .onSuccess { _uiState.update { it.copy(isRecordingVoiceover = true) } }
+            .onSuccess {
+                _uiState.update { it.copy(isRecordingVoiceover = true) }
+                player.play(silent = true)
+            }
             .onFailure { say(R.string.message_microphone_unavailable) }
     }
 
     fun stopVoiceoverRecording() {
         if (!voiceoverRecorder.isRecording) return
         _uiState.update { it.copy(isRecordingVoiceover = false) }
+        player.pause()
         val number = _uiState.value.project.sounds.count { it.kind == SoundKind.VOICE } + 1
         viewModelScope.launch {
             voiceoverRecorder.stop(getApplication<Application>().getString(R.string.voice_name, number))

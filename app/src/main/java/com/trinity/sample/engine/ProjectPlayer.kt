@@ -113,12 +113,13 @@ class ProjectPlayer(context: Context, private val pcmCache: PcmCache) : AutoClos
         this.restMs = restMs
     }
 
-    fun play() {
+    /** [silent] shows the video without its sound, for recording a voice to it. */
+    fun play(silent: Boolean = false) {
         if (closed || clock != null || scene.durationMs <= 0) return
         val from = _positionMs.value.takeIf { it < scene.durationMs - 50 } ?: 0L
         @Suppress("DEPRECATION")
         audioManager.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
-        val playback = Playback(mixer, from)
+        val playback = Playback(mixer, from, silent)
         sound = playback
         clock = playback
         _isPlaying.value = true
@@ -214,7 +215,7 @@ class ProjectPlayer(context: Context, private val pcmCache: PcmCache) : AutoClos
     }
 
     /** Sound for one run of playing. It is also the clock that the picture follows. */
-    private class Playback(private val mixer: SoundMixer, private val fromMs: Long) {
+    private class Playback(private val mixer: SoundMixer, private val fromMs: Long, silent: Boolean) {
         @Volatile private var running = true
         private val track: AudioTrack
         private val startedNs = System.nanoTime()
@@ -236,6 +237,8 @@ class ProjectPlayer(context: Context, private val pcmCache: PcmCache) : AutoClos
                 )
                 .setBufferSizeInBytes(maxOf(smallest, BLOCK * 4 * 4))
                 .build()
+            // The speaker would be heard by the microphone.
+            if (silent) track.setVolume(0f)
             thread(name = "TrinitySound", priority = Thread.MAX_PRIORITY) { run() }
         }
 

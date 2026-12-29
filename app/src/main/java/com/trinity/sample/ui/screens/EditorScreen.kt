@@ -683,7 +683,8 @@ private fun EditorPanelContent(
                 fadeInMs = clip.fadeInMs, fadeOutMs = clip.fadeOutMs, load = viewModel::soundLevels,
                 onVolume = { viewModel.setClipVolume(clip.id, it) },
                 onFades = { fadeIn, fadeOut -> viewModel.setClipFades(clip.id, fadeIn, fadeOut) },
-                onToggleMute = { viewModel.toggleClipMuted(clip.id) }
+                onToggleMute = { viewModel.toggleClipMuted(clip.id) },
+                onReset = { viewModel.resetClipSound(clip.id) }
             )
         } else project.sounds.find { it.id == selected?.id }?.let { sound ->
             SoundShaper(
@@ -692,7 +693,8 @@ private fun EditorPanelContent(
                 fadeInMs = sound.fadeInMs, fadeOutMs = sound.fadeOutMs, load = viewModel::soundLevels,
                 onVolume = { v -> viewModel.updateSound(sound.id) { it.copy(volume = v) } },
                 onFades = { fadeIn, fadeOut -> viewModel.updateSound(sound.id) { it.copy(fadeInMs = fadeIn, fadeOutMs = fadeOut) } },
-                onToggleMute = { viewModel.updateSound(sound.id) { it.copy(volume = if (it.volume == 0f) 1f else 0f) } }
+                onToggleMute = { viewModel.updateSound(sound.id) { it.copy(volume = if (it.volume == 0f) 1f else 0f) } },
+                onReset = { viewModel.updateSound(sound.id) { it.copy(volume = 1f, fadeInMs = 0L, fadeOutMs = 0L) } }
             )
         }
         EditorPanel.TRANSITION -> {
