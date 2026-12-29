@@ -14,6 +14,11 @@ namespace trinity {
 constexpr int kMixSampleRate = 48000;
 constexpr int kMixChannels = 2;
 
+// Sounds with kDucked get quieter while one with kLeading plays.
+constexpr int kPlain = 0;
+constexpr int kDucked = 1;
+constexpr int kLeading = 2;
+
 // One sound on the timeline. All positions are frames at kMixSampleRate.
 struct AudioClip {
   std::string id;
@@ -24,6 +29,7 @@ struct AudioClip {
   float gain = 1.0f;
   int64_t fade_in = 0;
   int64_t fade_out = 0;
+  int role = kPlain;
 };
 
 // Mixes every sound on the timeline. Preview and saving both call Render, so
@@ -48,6 +54,7 @@ class AudioMixer {
   struct Source;
   struct Voice;
 
+  float DuckAt(int64_t position) const;
   void RenderLocked(int64_t position, float* out, int frames);
 
   std::mutex mutex_;

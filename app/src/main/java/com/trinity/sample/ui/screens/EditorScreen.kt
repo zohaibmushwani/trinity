@@ -105,6 +105,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.trinity.sample.R
+import com.trinity.sample.data.model.SoundKind
 import com.trinity.sample.data.model.EditorSnapshot
 import com.trinity.sample.data.model.FilterPreset
 import com.trinity.sample.data.model.MediaClip
@@ -628,6 +629,9 @@ private fun EditorPanelContent(
             isRecordingVoice = state.isRecordingVoiceover,
             hasMusic = state.selectedMusic != null,
             hasBeats = project.beatMarkersMs.isNotEmpty(),
+            hasVoice = project.sounds.any { it.kind == SoundKind.VOICE },
+            duckMusic = project.duckMusic,
+            onDuckMusic = viewModel::setDuckMusic,
             onOpenMusicPicker = onOpenMusicPicker,
             onStartVoice = viewModel::startVoiceoverRecording,
             onStopVoice = viewModel::stopVoiceoverRecording,
@@ -651,7 +655,7 @@ private fun EditorPanelContent(
             { picture, filter -> LookPreview.render(assets, picture, filter) }, viewModel::selectFilter, viewModel::setFilterIntensity
         )
         EditorPanel.ADJUST -> AdjustPanel(state.adjustments, viewModel::updateAdjustments, viewModel::resetAdjustments)
-        EditorPanel.EFFECTS -> EffectsPanel(state.effects, state.appliedEffects.size, frame, viewModel::applyEffect, viewModel::clearEffects)
+        EditorPanel.EFFECTS -> EffectsPanel(state.effects, state.appliedEffects.size, state.appliedEffects.lastOrNull()?.preset?.id, frame, viewModel::applyEffect, viewModel::clearEffects)
         EditorPanel.STICKERS -> StickersAndPipPanel(viewModel::addSticker, viewModel::importPipMedia)
         EditorPanel.SPEED -> if (clip != null) SpeedPanel(clip) { viewModel.setClipSpeed(clip.id, it) }
         EditorPanel.CURVE -> if (clip != null) {
@@ -673,9 +677,23 @@ private fun EditorPanelContent(
             OverlayLookPanel(item) { change -> viewModel.updatePip(item.id, change) }
         }
         EditorPanel.VOLUME -> if (clip != null) {
-            ClipVolumePanel(clip, { viewModel.setClipVolume(clip.id, it) }, { viewModel.toggleClipMuted(clip.id) })
+            SoundShaper(
+                path = clip.path, sourceMs = clip.durationMs, fromMs = clip.safeTrimStartMs, toMs = clip.safeTrimEndMs,
+                lengthMs = clip.effectiveDurationMs, volume = clip.volume, muted = clip.isMuted,
+                fadeInMs = clip.fadeInMs, fadeOutMs = clip.fadeOutMs, load = viewModel::soundLevels,
+                onVolume = { viewModel.setClipVolume(clip.id, it) },
+                onFades = { fadeIn, fadeOut -> viewModel.setClipFades(clip.id, fadeIn, fadeOut) },
+                onToggleMute = { viewModel.toggleClipMuted(clip.id) }
+            )
         } else project.sounds.find { it.id == selected?.id }?.let { sound ->
-            VolumePanel(sound) { change -> viewModel.updateSound(sound.id, change) }
+            SoundShaper(
+                path = sound.path, sourceMs = sound.sourceDurationMs, fromMs = sound.trimStartMs, toMs = sound.trimEndMs,
+                lengthMs = sound.lengthMs, volume = sound.volume, muted = sound.volume == 0f,
+                fadeInMs = sound.fadeInMs, fadeOutMs = sound.fadeOutMs, load = viewModel::soundLevels,
+                onVolume = { v -> viewModel.updateSound(sound.id) { it.copy(volume = v) } },
+                onFades = { fadeIn, fadeOut -> viewModel.updateSound(sound.id) { it.copy(fadeInMs = fadeIn, fadeOutMs = fadeOut) } },
+                onToggleMute = { viewModel.updateSound(sound.id) { it.copy(volume = if (it.volume == 0f) 1f else 0f) } }
+            )
         }
         EditorPanel.TRANSITION -> {
             val join = remember(project.clips, joinId) { Joins.of(project.clips).find { it.clipId == joinId } }

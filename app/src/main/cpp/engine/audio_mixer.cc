@@ -18,6 +18,11 @@ namespace trinity {
 namespace {
 constexpr int kStretchChunk = 512;
 constexpr double kHalfPi = 1.57079632679489661923;
+// How music makes room for a voice: down to a quarter, a little ahead of the
+// first word, and slowly back.
+constexpr float kDuckedLevel = 0.25f;
+constexpr double kDuckDown = 0.3 * kMixSampleRate;
+constexpr double kDuckUp = 0.6 * kMixSampleRate;
 
 // Leaves normal levels alone and bends only the loudest peaks, so several
 // tracks at full volume do not crackle.
@@ -193,6 +198,21 @@ void AudioMixer::Render(int64_t position, int16_t* out, int frames) {
   }
 }
 
+float AudioMixer::DuckAt(int64_t position) const {
+  double near = 0;
+  for (const auto& voice : voices_) {
+    if (voice->clip.role != kLeading) continue;
+    const int64_t before = voice->clip.timeline_start - position;
+    const int64_t after =
+        position - (voice->clip.timeline_start + voice->length);
+    const double here = before > 0  ? 1 - before / kDuckDown
+                        : after > 0 ? 1 - after / kDuckUp
+                                    : 1;
+    near = std::max(near, here);
+  }
+  return static_cast<float>(1 - (1 - kDuckedLevel) * near);
+}
+
 void AudioMixer::RenderLocked(int64_t position, float* out, int frames) {
   std::fill(out, out + static_cast<size_t>(frames) * kMixChannels, 0.0f);
   scratch_.resize(static_cast<size_t>(frames) * kMixChannels);
@@ -211,7 +231,8 @@ void AudioMixer::RenderLocked(int64_t position, float* out, int frames) {
     }
     float* target = out + (begin - position) * kMixChannels;
     for (int i = 0; i < count; ++i) {
-      const float gain = voice->GainAt(offset + i);
+      float gain = voice->GainAt(offset + i);
+      if (voice->clip.role == kDucked) gain *= DuckAt(begin + i);
       for (int c = 0; c < kMixChannels; ++c) {
         target[i * kMixChannels + c] += scratch_[i * kMixChannels + c] * gain;
       }

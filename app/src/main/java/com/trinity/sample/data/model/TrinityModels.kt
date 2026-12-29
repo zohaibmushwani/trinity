@@ -255,7 +255,9 @@ data class MediaClip(
     /** Part of [speedCurve] this clip uses. Splitting a clip gives each half its own part. */
     val curveFrom: Float = 0f,
     val curveTo: Float = 1f,
-    val curvePoints: List<SpeedPoint> = emptyList()
+    val curvePoints: List<SpeedPoint> = emptyList(),
+    val fadeInMs: Long = 0L,
+    val fadeOutMs: Long = 0L
 ) {
     /** Speed over the clip as (share of the source, speed), linear in 1/speed between points. */
     val speedPoints: List<Pair<Float, Float>>
@@ -392,6 +394,8 @@ data class EditorSnapshot(
     val musicFadeIn: Boolean = false,
     val musicFadeOut: Boolean = true,
     val sounds: List<SoundItem> = emptyList(),
+    /** Music gets quieter while a voice recording plays. */
+    val duckMusic: Boolean = true,
     /** 1 for projects that kept one music track in [selectedMusic]. See ProjectUpgrade. */
     val formatVersion: Int = 1
 ) {

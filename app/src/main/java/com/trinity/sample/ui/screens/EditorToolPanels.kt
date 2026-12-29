@@ -1,5 +1,10 @@
 package com.trinity.sample.ui.screens
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.LinearEasing
 import android.graphics.Bitmap
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
@@ -449,15 +454,19 @@ private val VioletLight = Color(0xFFB98CFF)
 fun EffectsPanel(
     effects: List<EffectPreset>,
     appliedCount: Int,
+    appliedId: Int?,
     frame: Bitmap?,
     onApplyEffect: (EffectPreset) -> Unit,
     onClearEffects: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+        val phase = rememberInfiniteTransition(label = "effects").animateFloat(
+            0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "phase"
+        )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(2.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
             items(effects, key = { it.id }) { fx ->
-                PictureChoice(fx.name, selected = false, onClick = { onApplyEffect(fx) }, modifier = Modifier.testTag("effect_card_${fx.id}")) {
-                    EffectPicture(fx.effectType, frame?.asImageBitmap(), Modifier.fillMaxSize())
+                PictureChoice(fx.name, selected = fx.id == appliedId, onClick = { onApplyEffect(fx) }, modifier = Modifier.testTag("effect_card_${fx.id}")) {
+                    EffectPicture(fx.effectType, frame?.asImageBitmap(), Modifier.fillMaxSize()) { phase.value }
                 }
             }
         }
@@ -537,18 +546,3 @@ fun SelectablePill(label: String, selected: Boolean, onClick: () -> Unit) {
 internal fun parseHexColor(hex: String): Color = Color(Scene.parseColor(hex))
 
 /** How loud the video's own sound is. */
-@Composable
-fun ClipVolumePanel(clip: MediaClip, onVolume: (Float) -> Unit, onToggleMute: () -> Unit) {
-    val volume = if (clip.isMuted) 0f else clip.volume
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-        DialPanel(
-            listOf(Dial(stringResource(R.string.volume), Icons.AutoMirrored.Rounded.VolumeUp, volume, 0f..1f, percent(volume), onChange = onVolume)),
-            SoundAmber, LocalEndGesture.current
-        )
-        ToolActionChip(
-            if (clip.isMuted) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
-            stringResource(if (clip.isMuted) R.string.tool_unmute else R.string.tool_mute), onToggleMute,
-            Modifier.align(Alignment.CenterHorizontally).testTag("clip_mute")
-        )
-    }
-}

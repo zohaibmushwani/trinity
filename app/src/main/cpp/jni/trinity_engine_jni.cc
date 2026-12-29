@@ -17,7 +17,7 @@ using trinity::AudioMixer;
 using trinity::Compositor;
 using trinity::Layer;
 
-constexpr int kClipStride = 6;
+constexpr int kClipStride = 7;
 constexpr int kLayerStride = 53;
 
 template <typename T>
@@ -130,6 +130,7 @@ TRINITY_JNI(jint, mixerSetClips)
     clip.gain = static_cast<float>(in[3]);
     clip.fade_in = static_cast<int64_t>(in[4]);
     clip.fade_out = static_cast<int64_t>(in[5]);
+    clip.role = static_cast<int>(in[6]);
     clips.push_back(std::move(clip));
   }
   return FromHandle<AudioMixer>(handle)->SetClips(std::move(clips));

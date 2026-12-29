@@ -226,8 +226,8 @@ object TimelineEditor {
         val secondFrames = if (clip.keyframes.isEmpty()) emptyList() else
             listOf(hold(0L)) + after.map { it.copy(id = newId(), timeOffsetMs = it.timeOffsetMs - offsetMs) }
         val parts = listOf(
-            first.copy(keyframes = firstFrames, transitionAfter = TransitionPreset.NONE),
-            second.copy(keyframes = secondFrames)
+            first.copy(keyframes = firstFrames, transitionAfter = TransitionPreset.NONE, fadeOutMs = 0L),
+            second.copy(keyframes = secondFrames, fadeInMs = 0L)
         )
         val clips = p.clips.toMutableList().apply {
             removeAt(index)

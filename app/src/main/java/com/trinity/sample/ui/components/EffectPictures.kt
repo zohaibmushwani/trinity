@@ -18,17 +18,24 @@ import androidx.compose.ui.unit.IntSize
 import com.trinity.sample.data.model.GlEffectType
 import com.trinity.sample.ui.theme.TextPrimary
 import com.trinity.sample.ui.theme.VideoBlue
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
-/** A still picture of what an effect does, made from the user's own video. */
+/** What an effect does, shown on the user's own picture. [phase] runs from 0 to 1 again and again. */
 @Composable
-fun EffectPicture(effect: GlEffectType, frame: ImageBitmap?, modifier: Modifier = Modifier) {
+fun EffectPicture(effect: GlEffectType, frame: ImageBitmap?, modifier: Modifier = Modifier, phase: () -> Float = { 0.35f }) {
     Canvas(modifier) {
+        // Read while drawing, so that moving cards are only redrawn, not recomposed.
+        val p = phase()
+        val beat = sin(p * PI.toFloat())
+        val swing = sin(p * 2 * PI.toFloat())
         when (effect) {
             GlEffectType.NONE -> picture(frame)
             GlEffectType.FLASH_WHITE -> {
                 picture(frame)
-                drawRect(Brush.radialGradient(listOf(Color.White, Color.White.copy(alpha = 0.25f)), radius = size.width * 0.8f))
+                drawRect(Brush.radialGradient(listOf(Color.White, Color.White.copy(alpha = 0.25f)), radius = size.width * 0.8f), alpha = beat * beat)
             }
             GlEffectType.SPLIT_2 -> grid(frame, 1, 2)
             GlEffectType.SPLIT_3 -> grid(frame, 1, 3)
@@ -49,35 +56,30 @@ fun EffectPicture(effect: GlEffectType, frame: ImageBitmap?, modifier: Modifier 
             }
             GlEffectType.SOUL_SCALE -> {
                 picture(frame)
-                picture(frame, scale = 1.35f, alpha = 0.45f)
+                picture(frame, scale = 1f + 0.65f * p, alpha = 0.65f * (1 - p))
             }
             GlEffectType.SHAKE -> {
-                picture(frame, dx = -size.width * 0.07f)
-                picture(frame, dx = size.width * 0.07f, dy = size.height * 0.03f, alpha = 0.5f)
+                picture(frame, dx = -size.width * 0.07f * beat, scale = 1f + 0.16f * beat)
+                picture(frame, dx = size.width * 0.07f * beat, dy = size.height * 0.03f * beat, scale = 1f + 0.16f * beat, alpha = 0.5f)
             }
             GlEffectType.GLITCH -> {
                 channels(frame, size.width * 0.05f)
+                val jump = if ((p * 6).toInt() % 2 == 0) 1f else -0.6f
                 for ((top, shift) in listOf(0.2f to 0.12f, 0.48f to -0.16f, 0.72f to 0.09f)) {
-                    clipRect(0f, size.height * top, size.width, size.height * (top + 0.09f)) { channels(frame, size.width * 0.05f, size.width * shift) }
+                    clipRect(0f, size.height * top, size.width, size.height * (top + 0.09f)) { channels(frame, size.width * 0.05f, size.width * shift * jump) }
                 }
             }
-            GlEffectType.ZOOM_IN_OUT -> for (i in 0..2) {
-                val inset = size.width * 0.16f * i
-                clipRect(inset, inset, size.width - inset, size.height - inset) { picture(frame, scale = 1.5f - i * 0.3f) }
-                if (i > 0) drawRect(
-                    Color.White, Offset(inset, inset), Size(size.width - inset * 2, size.height - inset * 2),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(size.width * 0.015f)
-                )
-            }
+            GlEffectType.ZOOM_IN_OUT -> picture(frame, scale = 1f + 0.35f * (0.5f - 0.5f * cos(p * 2 * PI.toFloat())))
             GlEffectType.VINTAGE_70S -> {
                 picture(frame, look = sepia)
                 lines(0.18f)
+                drawRect(Color.White, alpha = 0.05f * beat)
             }
             GlEffectType.X_SIGNAL -> {
                 picture(frame, look = grey)
                 lines(0.45f)
             }
-            GlEffectType.RED_BLUE_VERTIGO -> channels(frame, size.width * 0.1f)
+            GlEffectType.RED_BLUE_VERTIGO -> channels(frame, size.width * (0.07f + 0.05f * swing))
         }
     }
 }

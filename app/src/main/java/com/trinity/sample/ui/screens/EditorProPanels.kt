@@ -1,5 +1,7 @@
 package com.trinity.sample.ui.screens
 
+import androidx.compose.material3.Switch
+import androidx.compose.foundation.selection.toggleable
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -391,6 +393,9 @@ fun SoundPanel(
     isRecordingVoice: Boolean,
     hasMusic: Boolean,
     hasBeats: Boolean,
+    hasVoice: Boolean,
+    duckMusic: Boolean,
+    onDuckMusic: (Boolean) -> Unit,
     onOpenMusicPicker: () -> Unit,
     onStartVoice: () -> Unit,
     onStopVoice: () -> Unit,
@@ -420,6 +425,14 @@ fun SoundPanel(
         val video = Dial(stringResource(R.string.volume_video), StudioIcons.Clip, originalVolume, 0f..1f, percent(originalVolume), onChange = onOriginalVolumeChange)
         val music = Dial(stringResource(R.string.volume_music), Icons.Rounded.MusicNote, musicVolume, 0f..1f, percent(musicVolume), onChange = onMusicVolumeChange)
         DialPanel(if (hasMusic) listOf(video, music) else listOf(video), SoundAmber, LocalEndGesture.current)
+        if (hasVoice && hasMusic) Row(
+            Modifier.fillMaxWidth().toggleable(duckMusic, role = Role.Switch, onValueChange = onDuckMusic)
+                .heightIn(min = 56.dp).padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(stringResource(R.string.sound_duck), style = MaterialTheme.typography.bodyLarge, color = TextPrimary, modifier = Modifier.weight(1f))
+            Switch(duckMusic, null)
+        }
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp)
@@ -455,18 +468,3 @@ internal fun SoundPattern(color: Color, modifier: Modifier = Modifier, seed: Int
     }
 }
 
-/** Volume and fades of one sound. */
-@Composable
-fun VolumePanel(sound: SoundItem, onUpdate: ((SoundItem) -> SoundItem) -> Unit) {
-    val longest = (sound.lengthMs / 2).coerceIn(1L, 5000L).toFloat()
-    @Composable
-    fun seconds(ms: Long) = stringResource(R.string.seconds, "%.1f".format(ms / 1000f))
-    DialPanel(
-        listOf(
-            Dial(stringResource(R.string.volume), Icons.AutoMirrored.Rounded.VolumeUp, sound.volume, 0f..1f, percent(sound.volume)) { v -> onUpdate { it.copy(volume = v) } },
-            Dial(stringResource(R.string.fade_in), Icons.AutoMirrored.Rounded.TrendingUp, sound.fadeInMs.toFloat(), 0f..longest, seconds(sound.fadeInMs)) { v -> onUpdate { it.copy(fadeInMs = v.toLong()) } },
-            Dial(stringResource(R.string.fade_out), Icons.AutoMirrored.Rounded.TrendingDown, sound.fadeOutMs.toFloat(), 0f..longest, seconds(sound.fadeOutMs)) { v -> onUpdate { it.copy(fadeOutMs = v.toLong()) } }
-        ),
-        SoundAmber, LocalEndGesture.current, Modifier.padding(bottom = 16.dp)
-    )
-}

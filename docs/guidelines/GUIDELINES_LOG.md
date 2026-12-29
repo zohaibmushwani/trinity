@@ -125,3 +125,7 @@ How it is applied: there is no More button. Every tool is in one bottom row that
 ## 2026-12-27, start again
 
 > new updates start kar dai
+
+## 2026-12-27, feedback on the debug-5 APK
+
+> Ui bas teek he hai itna koyi khas nahi, leken mai mai expect kar raha tha functionality k sath dunya ki behtareen app banegi jis mai user ko asaani ho look aisy attractive hogi kisi b type ki user usko easily smajhy clean nice look ho koyi wired plainness na ho us mai aap ne jo screens dekeyi hai production k laiaq nahi richness nahi design mai.. interaction blkul easy ho jaisy aapko samjh aati hai har aik interaction look ko re-imagine kar k choose the best and usable one..use sonnet for small routine tasks and opus for hard and haiku for easy repeated tasks. jo audio editing ka kam hua hai hai us mai further customization aur ease laa sakty hai kuch effects full screen nahi ya sahi nahi lagti usko correct karday app ko dunya ki behtareen app banana hai asaani aur look and feel aisa lagy h dunya ki behtreen team ne kam kya hai es par.

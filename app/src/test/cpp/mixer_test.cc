@@ -145,6 +145,22 @@ void TestFades(const std::string& tone) {
   CHECK(Rms(out, 2.95, 3) < 0.02);
 }
 
+// A voice makes the music quieter, ahead of its first word, and lets it back.
+void TestMusicMakesRoomForVoice(const std::string& tone) {
+  AudioMixer mixer;
+  AudioClip music = Clip("music", tone, 0, 0, 6);
+  music.role = trinity::kDucked;
+  AudioClip voice = Clip("voice", tone, 2, 0, 1);
+  voice.role = trinity::kLeading;
+  voice.gain = 0;  // Only the music is measured.
+  mixer.SetClips({music, voice});
+  const auto out = RenderAll(mixer, 6);
+  CHECK_NEAR(Rms(out, 0.2, 1.5), 0.2828, 0.005);
+  CHECK_NEAR(Rms(out, 2.1, 2.9), 0.2828 * 0.25, 0.005);
+  CHECK_NEAR(Rms(out, 4, 5), 0.2828, 0.005);
+  CHECK(Rms(out, 1.84, 1.86) < 0.2);
+}
+
 void TestSpeedKeepsPitchAndLength(const std::string& tone) {
   for (double speed : {0.5, 1.5, 2.0}) {
     AudioMixer mixer;
@@ -228,6 +244,7 @@ int main() {
   TestPlacementAndTrim(steps);
   TestTracksAddUp(tone);
   TestFades(tone);
+  TestMusicMakesRoomForVoice(tone);
   TestSpeedKeepsPitchAndLength(tone);
   TestSpeedDoesNotDrift();
   TestSeekMatchesPlayback(steps);

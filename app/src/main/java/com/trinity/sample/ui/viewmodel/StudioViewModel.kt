@@ -391,8 +391,14 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setClipVolume(id: String, volume: Float) = gestureOnClip("volume:$id", id) {
-        it.copy(volume = volume.coerceIn(0f, 1f), isMuted = false)
+        it.copy(volume = volume.coerceIn(0f, 2f), isMuted = false)
     }
+
+    fun setClipFades(id: String, fadeInMs: Long, fadeOutMs: Long) = gestureOnClip("fade:$id", id) {
+        it.copy(fadeInMs = fadeInMs.coerceAtLeast(0L), fadeOutMs = fadeOutMs.coerceAtLeast(0L))
+    }
+
+    fun setDuckMusic(on: Boolean) = edit { it.copy(duckMusic = on) }
 
     fun toggleClipMuted(id: String) {
         editClip(id) { it.copy(isMuted = !it.isMuted) }

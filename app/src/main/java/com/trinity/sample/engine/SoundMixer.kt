@@ -13,8 +13,16 @@ data class MixClip(
     val gain: Float,
     val fadeInMs: Long = 0L,
     val fadeOutMs: Long = 0L,
-    val speed: List<Pair<Float, Float>> = listOf(0f to 1f, 1f to 1f)
-)
+    val speed: List<Pair<Float, Float>> = listOf(0f to 1f, 1f to 1f),
+    /** [DUCKED] sounds get quieter while a [LEADING] one plays. The numbers match audio_mixer.h. */
+    val role: Int = PLAIN
+) {
+    companion object {
+        const val PLAIN = 0
+        const val DUCKED = 1
+        const val LEADING = 2
+    }
+}
 
 /** Everything that can be heard in a project: clip sound, overlay sound, music and voice. */
 fun EditorSnapshot.mixClips(): List<MixClip> = buildList {
@@ -25,7 +33,7 @@ fun EditorSnapshot.mixClips(): List<MixClip> = buildList {
             add(
                 MixClip(
                     clip.id, clip.path, at, clip.safeTrimStartMs, clip.safeTrimEndMs - clip.safeTrimStartMs,
-                    gain, speed = clip.speedPoints
+                    gain, clip.fadeInMs, clip.fadeOutMs, clip.speedPoints
                 )
             )
         }
@@ -36,7 +44,12 @@ fun EditorSnapshot.mixClips(): List<MixClip> = buildList {
     }
     sounds.forEach {
         val gain = it.volume * if (it.kind == SoundKind.MUSIC) musicVolume else 1f
-        if (gain > 0f) add(MixClip(it.id, it.path, it.startMs, it.trimStartMs, it.lengthMs, gain, it.fadeInMs, it.fadeOutMs))
+        val role = when {
+            !duckMusic -> MixClip.PLAIN
+            it.kind == SoundKind.MUSIC -> MixClip.DUCKED
+            else -> MixClip.LEADING
+        }
+        if (gain > 0f) add(MixClip(it.id, it.path, it.startMs, it.trimStartMs, it.lengthMs, gain, it.fadeInMs, it.fadeOutMs, role = role))
     }
 }
 
@@ -57,6 +70,7 @@ class SoundMixer : AutoCloseable {
             numbers[i * CLIP_STRIDE + 3] = clip.gain.toDouble()
             numbers[i * CLIP_STRIDE + 4] = (clip.fadeInMs * FRAMES_PER_MS).toDouble()
             numbers[i * CLIP_STRIDE + 5] = (clip.fadeOutMs * FRAMES_PER_MS).toDouble()
+            numbers[i * CLIP_STRIDE + 6] = clip.role.toDouble()
         }
         NativeEngine.mixerSetClips(
             handle,
@@ -80,7 +94,7 @@ class SoundMixer : AutoCloseable {
     }
 
     companion object {
-        const val CLIP_STRIDE = 6
+        const val CLIP_STRIDE = 7
         const val SAMPLE_RATE = 48_000
         const val CHANNELS = 2
         const val FRAMES_PER_MS = SAMPLE_RATE / 1000L

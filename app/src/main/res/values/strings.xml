@@ -113,6 +113,9 @@
     <string name="volume_music">Music</string>
     <string name="fade_in">Fade in</string>
     <string name="fade_out">Fade out</string>
+    <string name="sound_duck">Lower the music while you talk</string>
+    <string name="sound_reset">Reset</string>
+    <string name="sound_soft_ends">Soft start and end</string>
     <string name="percent">%d%%</string>
     <string name="seconds">%s s</string>
     <string name="sound_add_music">Add music</string>

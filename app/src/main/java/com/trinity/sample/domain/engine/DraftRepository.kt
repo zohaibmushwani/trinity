@@ -91,7 +91,9 @@ class JsonDraftRepository(
                 transitionMs = clip.transitionMs.coerceAtLeast(0L),
                 curveFrom = if (clip.curveTo > clip.curveFrom) clip.curveFrom else 0f,
                 curveTo = if (clip.curveTo > clip.curveFrom) clip.curveTo else 1f,
-                volume = if (clip.volume.isFinite() && clip.volume >= 0f) clip.volume.coerceIn(0f, 1f) else 1.0f
+                volume = if (clip.volume.isFinite() && clip.volume >= 0f) clip.volume.coerceIn(0f, 2f) else 1.0f,
+                fadeInMs = clip.fadeInMs.coerceAtLeast(0L),
+                fadeOutMs = clip.fadeOutMs.coerceAtLeast(0L)
             )
         }
         val safeEffects = ((snap.appliedEffects as List<com.trinity.sample.data.model.EffectSegment>?) ?: emptyList()).mapNotNull { seg ->
