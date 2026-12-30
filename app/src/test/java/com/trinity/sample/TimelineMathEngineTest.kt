@@ -2,7 +2,6 @@ package com.trinity.sample
 
 import com.trinity.sample.data.model.EffectPreset
 import com.trinity.sample.data.model.EffectSegment
-import com.trinity.sample.data.model.ExportProfile
 import com.trinity.sample.data.model.MediaClip
 import com.trinity.sample.data.model.TextOverlayItem
 import com.trinity.sample.domain.engine.DefaultTimelineMathEngine
@@ -126,14 +125,5 @@ class TimelineMathEngineTest {
         val title = TextOverlayItem(text = "Hello", startMs = 2000L, endMs = 4500L)
         assertTrue(engine.activeTextOverlaysAt(listOf(title), 1000L).isEmpty())
         assertEquals(1, engine.activeTextOverlaysAt(listOf(title), 2500L).size)
-    }
-
-    @Test
-    fun `export profile estimates realistic positive file size`() {
-        val profile = ExportProfile(videoBitRateKbps = 2000, audioBitRateKbps = 128)
-        assertEquals(0L, profile.estimateFileSizeBytes(0L))
-        assertEquals(0L, profile.estimateFileSizeBytes(-1000L))
-        val tenSecBytes = profile.estimateFileSizeBytes(10_000L)
-        assertTrue("Expected > 2MB for 10s at 2.128Mbps", tenSecBytes > 2_000_000L)
     }
 }

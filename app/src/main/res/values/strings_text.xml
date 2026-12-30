@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fonts, by how they look -->
+    <string name="font_plain">Plain</string>
+    <string name="font_modern">Modern</string>
+    <string name="font_strong">Strong</string>
+    <string name="font_tall">Tall</string>
+    <string name="font_bubble">Bubble</string>
+    <string name="font_comic">Comic</string>
+    <string name="font_elegant">Elegant</string>
+    <string name="font_brush">Brush</string>
+    <string name="font_handwriting">Handwriting</string>
+    <string name="font_typewriter">Typewriter</string>
+    <string name="font_retro">Retro</string>
+    <string name="font_tube">Neon tube</string>
+    <string name="font_nastaliq">Nastaliq</string>
+    <string name="font_lalezar">Lalezar</string>
+    <string name="font_lateef">Lateef</string>
+
+    <!-- Drawn stickers -->
+    <string name="shape_arrow">Arrow</string>
+    <string name="shape_arrow_curve">Bent arrow</string>
+    <string name="shape_arrow_loop">Loop arrow</string>
+    <string name="shape_arrow_both">Arrow both ways</string>
+    <string name="shape_circle">Drawn circle</string>
+    <string name="shape_underline">Underline</string>
+    <string name="shape_wave">Wavy line</string>
+    <string name="shape_marker">Marker</string>
+    <string name="shape_frame">Frame</string>
+    <string name="shape_check">Tick</string>
+    <string name="shape_cross">Cross</string>
+    <string name="shape_bubble">Speech bubble</string>
+    <string name="shape_bubble_round">Round bubble</string>
+    <string name="shape_bubble_think">Thought bubble</string>
+    <string name="shape_bubble_shout">Shout bubble</string>
+    <string name="shape_burst">Burst</string>
+    <string name="shape_star">Star</string>
+    <string name="shape_sparkle">Sparkle</string>
+    <string name="shape_heart">Heart</string>
+    <string name="shape_bolt">Lightning</string>
+    <string name="shape_crown">Crown</string>
+
+    <string name="tool_edit_text">Edit text</string>
+    <string name="tool_sticker_colour">Colour</string>
+
+    <!-- The title panel -->
+    <string name="title_keyboard">Keyboard</string>
+    <string name="title_sample">Text</string>
+    <string name="title_styles">Styles</string>
+    <string name="title_font">Font</string>
+    <string name="title_colour">Colour</string>
+    <string name="title_edge">Edge</string>
+    <string name="title_shadow_glow">Shadow and glow</string>
+    <string name="title_back">Background</string>
+    <string name="title_layout">Layout</string>
+    <string name="style_save">Save style</string>
+    <string name="style_saved">Style saved. It is first in Styles.</string>
+    <string name="style_own">Your style</string>
+    <string name="style_number">Style %1$d</string>
+    <string name="style_remove">Remove this style</string>
+    <string name="font_add">Add a font</string>
+    <string name="font_remove">Remove this font</string>
+    <string name="font_not_readable">This file is not a font. Choose a .ttf or .otf file.</string>
+    <string name="colour_letters">Letters</string>
+    <string name="colour_blend">Blend into</string>
+    <string name="edge_width">Width</string>
+    <string name="light_shadow">Shadow</string>
+    <string name="light_glow">Glow</string>
+    <string name="light_strength">Strength</string>
+    <string name="light_distance">Distance</string>
+    <string name="light_softness">Softness</string>
+    <string name="back_each_line">Follow each line</string>
+    <string name="layout_left">Left</string>
+    <string name="layout_middle">Middle</string>
+    <string name="layout_right">Right</string>
+    <string name="layout_italic">Slanted</string>
+    <string name="layout_capitals">Capitals</string>
+    <string name="layout_letters">Between letters</string>
+    <string name="layout_lines">Between lines</string>
+
+    <!-- Colours -->
+    <string name="colour_none">No colour</string>
+    <string name="colour_own">Your own colour</string>
+    <string name="colour_strength">How strong and how light</string>
+    <string name="colour_hue">Which colour</string>
+    <string name="colour_yellow">Yellow</string>
+    <string name="colour_orange">Orange</string>
+    <string name="colour_pink">Pink</string>
+    <string name="colour_blue">Blue</string>
+    <string name="colour_sky">Sky blue</string>
+    <string name="colour_green">Green</string>
+    <string name="colour_lime">Lime</string>
+    <string name="colour_cream">Cream</string>
+    <string name="colour_brown">Brown</string>
+    <string name="colour_grey">Grey</string>
+
+    <!-- Kinds of stickers -->
+    <string name="stickers_own">Picture or video</string>
+    <string name="stickers_faces">Faces</string>
+    <string name="stickers_hearts">Hearts</string>
+    <string name="stickers_hands">Hands</string>
+    <string name="stickers_party">Party</string>
+    <string name="stickers_food">Food</string>
+    <string name="stickers_nature">Nature</string>
+    <string name="stickers_travel">Travel</string>
+    <string name="stickers_signs">Signs</string>
+    <string name="stickers_shapes">Arrows and shapes</string>
+</resources>

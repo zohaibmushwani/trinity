@@ -17,8 +17,8 @@ using trinity::AudioMixer;
 using trinity::Compositor;
 using trinity::Layer;
 
-constexpr int kClipStride = 7;
-constexpr int kLayerStride = 53;
+constexpr int kClipStride = 10;
+constexpr int kLayerStride = 68;
 
 template <typename T>
 T* FromHandle(jlong handle) {
@@ -38,6 +38,14 @@ std::string ToString(JNIEnv* env, jobjectArray array, jsize index) {
   if (chars != nullptr) env->ReleaseStringUTFChars(text, chars);
   env->DeleteLocalRef(text);
   return result;
+}
+
+std::vector<float> FloatsAt(JNIEnv* env, jobjectArray arrays, jsize index) {
+  auto array = static_cast<jfloatArray>(env->GetObjectArrayElement(arrays, index));
+  std::vector<float> flat(env->GetArrayLength(array));
+  env->GetFloatArrayRegion(array, 0, static_cast<jsize>(flat.size()), flat.data());
+  env->DeleteLocalRef(array);
+  return flat;
 }
 
 void Copy(const float*& in, float* out, int count) {
@@ -70,14 +78,24 @@ Layer ReadLayer(const float* in) {
   layer.warmth = *in++;
   layer.vignette = *in++;
   layer.sharpen = *in++;
+  layer.highlights = *in++;
+  layer.shadows = *in++;
+  layer.green_pink = *in++;
+  layer.fade = *in++;
   Copy(in, layer.tint.data(), 3);
   layer.filter_contrast = *in++;
   layer.filter_saturation = *in++;
   layer.filter_brightness = *in++;
   layer.effect = static_cast<int>(*in++);
   layer.effect_seconds = *in++;
+  layer.effect_strength = *in++;
   layer.transition = static_cast<int>(*in++);
   layer.progress = *in++;
+  Copy(in, layer.uv.data(), 6);
+  layer.background = static_cast<GLuint>(*in++);
+  layer.background_width = *in++;
+  layer.background_height = *in++;
+  layer.transfer = static_cast<int>(*in++);
   return layer;
 }
 
@@ -100,9 +118,10 @@ TRINITY_JNI(void, mixerDestroy)(JNIEnv*, jobject, jlong handle) {
 }
 
 // `speeds` holds one array per clip: position, speed, position, speed, ...
+// `envelopes` the same way: milliseconds, gain, milliseconds, gain, ...
 TRINITY_JNI(jint, mixerSetClips)
 (JNIEnv* env, jobject, jlong handle, jobjectArray ids, jobjectArray paths,
- jdoubleArray numbers, jobjectArray speeds) {
+ jdoubleArray numbers, jobjectArray speeds, jobjectArray envelopes) {
   const jsize count = env->GetArrayLength(ids);
   std::vector<double> values(static_cast<size_t>(count) * kClipStride);
   env->GetDoubleArrayRegion(numbers, 0, static_cast<jsize>(values.size()),
@@ -112,11 +131,7 @@ TRINITY_JNI(jint, mixerSetClips)
   clips.reserve(count);
   for (jsize i = 0; i < count; ++i) {
     const double* in = values.data() + static_cast<size_t>(i) * kClipStride;
-    auto points = static_cast<jfloatArray>(env->GetObjectArrayElement(speeds, i));
-    std::vector<float> flat(env->GetArrayLength(points));
-    env->GetFloatArrayRegion(points, 0, static_cast<jsize>(flat.size()),
-                             flat.data());
-    env->DeleteLocalRef(points);
+    const std::vector<float> flat = FloatsAt(env, speeds, i);
     std::vector<trinity::SpeedPoint> curve;
     for (size_t p = 0; p + 1 < flat.size(); p += 2) {
       curve.push_back({flat[p], flat[p + 1]});
@@ -131,6 +146,15 @@ TRINITY_JNI(jint, mixerSetClips)
     clip.fade_in = static_cast<int64_t>(in[4]);
     clip.fade_out = static_cast<int64_t>(in[5]);
     clip.role = static_cast<int>(in[6]);
+    clip.keep_pitch = in[7] != 0;
+    clip.ducked_level = static_cast<float>(in[8]);
+    clip.group = static_cast<int>(in[9]);
+    const std::vector<float> envelope = FloatsAt(env, envelopes, i);
+    for (size_t p = 0; p + 1 < envelope.size(); p += 2) {
+      clip.envelope.push_back(
+          {static_cast<int64_t>(envelope[p]) * trinity::kMixSampleRate / 1000,
+           envelope[p + 1]});
+    }
     clips.push_back(std::move(clip));
   }
   return FromHandle<AudioMixer>(handle)->SetClips(std::move(clips));
@@ -145,6 +169,13 @@ TRINITY_JNI(void, mixerRender)
   buffer.resize(samples);
   FromHandle<AudioMixer>(handle)->Render(position, buffer.data(), frames);
   env->SetShortArrayRegion(out, 0, samples, buffer.data());
+}
+
+TRINITY_JNI(void, mixerLevels)
+(JNIEnv* env, jobject, jlong handle, jfloatArray out) {
+  float levels[trinity::kGroups];
+  FromHandle<AudioMixer>(handle)->Levels(levels);
+  env->SetFloatArrayRegion(out, 0, trinity::kGroups, levels);
 }
 
 TRINITY_JNI(jlong, compositorCreate)(JNIEnv*, jobject) {
@@ -163,10 +194,13 @@ TRINITY_JNI(void, compositorDraw)
  jint width, jint height) {
   const jsize size = count * kLayerStride;
   if (count < 0 || size > env->GetArrayLength(numbers)) return;
-  std::vector<float> values(size);
+  // Kept from picture to picture, so that the camera and the player need no
+  // new memory while they run.
+  thread_local std::vector<float> values;
+  thread_local std::vector<Layer> layers;
+  values.resize(size);
   env->GetFloatArrayRegion(numbers, 0, size, values.data());
-  std::vector<Layer> layers;
-  layers.reserve(count);
+  layers.clear();
   for (jint i = 0; i < count; ++i) {
     layers.push_back(ReadLayer(values.data() + i * kLayerStride));
   }

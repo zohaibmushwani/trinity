@@ -7,10 +7,11 @@ import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Handler
 import android.os.HandlerThread
-import android.view.Choreographer
+import android.os.SystemClock
 import android.view.Surface
 import com.trinity.sample.data.model.EditorSnapshot
 import com.trinity.sample.data.model.FilterPreset
+import java.io.File
 import kotlin.concurrent.thread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,9 +55,12 @@ class ProjectPlayer(context: Context, private val pcmCache: PcmCache) : AutoClos
     private var width = 0
     private var height = 0
     private var drawQueued = false
+    private val retries = RetryPace()
+    private val drawAgain = Runnable { queueDraw() }
 
     @Volatile private var scene = Scene(EditorSnapshot(), emptyList())
     @Volatile private var clock: Playback? = null
+    private val clockLock = Any()
     /** Where [playPart] ends. */
     @Volatile private var stopAtMs = Long.MAX_VALUE
 
@@ -64,18 +68,20 @@ class ProjectPlayer(context: Context, private val pcmCache: PcmCache) : AutoClos
         if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) pause()
     }
 
-    private val frame = object : Choreographer.FrameCallback {
-        override fun doFrame(frameTimeNanos: Long) {
-            val playing = clock ?: return
-            val at = playing.positionMs()
-            if (at >= minOf(stopAtMs, scene.durationMs)) {
-                scope.launch { finish(playing) }
-                return
-            }
-            _positionMs.value = at.toLong()
-            render(at, PLAY_WAIT_MS)
-            Choreographer.getInstance().postFrameCallback(this)
+    private val frames = FrameLoop(video) {
+        val playing = clock ?: return@FrameLoop false
+        val at = playing.positionMs()
+        if (at >= minOf(stopAtMs, scene.durationMs)) {
+            scope.launch { finish(playing) }
+            return@FrameLoop false
         }
+        synchronized(clockLock) {
+            // Paused in the meantime: where the playhead was put since then must stay.
+            if (clock !== playing) return@FrameLoop false
+            _positionMs.value = at.toLong()
+        }
+        render(at, PLAY_WAIT_MS)
+        true
     }
 
     fun setProject(project: EditorSnapshot, filters: List<FilterPreset>) {
@@ -84,7 +90,8 @@ class ProjectPlayer(context: Context, private val pcmCache: PcmCache) : AutoClos
         val clips = project.mixClips()
         if (clips != mixClips) {
             mixClips = clips
-            mixer.setClips(clips, pcm)
+            // The cache deletes old sound to make room, and Android empties it when the phone is full.
+            if (mixer.setClips(clips, pcm) > 0) pcm = pcm.filterValues { File(it).exists() }
             loadSound()
         }
         if (_positionMs.value > scene.durationMs) _positionMs.value = scene.durationMs
@@ -103,6 +110,12 @@ class ProjectPlayer(context: Context, private val pcmCache: PcmCache) : AutoClos
         }
     }
 
+    /** The moment that is playing, more exact than [positionMs], or null when nothing plays. */
+    fun exactMs(): Double? = clock?.positionMs()
+
+    /** How loud each kind of sound is right now, in the order of [MixGroup]. Silent when nothing plays. */
+    fun soundLevels(): FloatArray = if (clock == null) FloatArray(MixGroup.entries.size) else mixer.levels()
+
     /** Plays only a part, and then rests at [restMs]. */
     fun playPart(fromMs: Long, toMs: Long, restMs: Long) {
         pause()
@@ -116,19 +129,19 @@ class ProjectPlayer(context: Context, private val pcmCache: PcmCache) : AutoClos
     /** [silent] shows the video without its sound, for recording a voice to it. */
     fun play(silent: Boolean = false) {
         if (closed || clock != null || scene.durationMs <= 0) return
-        val from = _positionMs.value.takeIf { it < scene.durationMs - 50 } ?: 0L
+        val from = _positionMs.value.takeIf { !isAtEnd(it) } ?: 0L
         @Suppress("DEPRECATION")
         audioManager.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
         val playback = Playback(mixer, from, silent)
         sound = playback
         clock = playback
         _isPlaying.value = true
-        video.post { Choreographer.getInstance().postFrameCallback(frame) }
+        frames.start()
     }
 
     fun pause() {
         val playback = sound ?: return
-        clock = null
+        synchronized(clockLock) { clock = null }
         sound = null
         stopAtMs = Long.MAX_VALUE
         _positionMs.value = playback.positionMs().toLong().coerceIn(0L, scene.durationMs)
@@ -146,12 +159,15 @@ class ProjectPlayer(context: Context, private val pcmCache: PcmCache) : AutoClos
         if (isPart) seekTo(restMs) else _positionMs.value = scene.durationMs
     }
 
+    private fun isAtEnd(ms: Long) = ms >= scene.durationMs - 50
+
+    /** What plays goes on from there. At the end there is nothing more to play, so it rests, and does not begin again. */
     fun seekTo(ms: Long) {
         if (closed) return
         val wasPlaying = clock != null
         if (wasPlaying) pause()
         _positionMs.value = ms.coerceIn(0L, scene.durationMs)
-        if (wasPlaying) play() else queueDraw()
+        if (wasPlaying && !isAtEnd(_positionMs.value)) play() else queueDraw()
     }
 
     /** Null when the view goes away. Waits until the old surface is no longer used. */
@@ -193,9 +209,15 @@ class ProjectPlayer(context: Context, private val pcmCache: PcmCache) : AutoClos
         val target = egl?.takeIf { it.hasWindow } ?: return
         val drawer = renderer ?: return
         runCatching {
+            // Saving needs the video decoders more. What is missing here comes back when it is done.
+            if (retries.isDue(SystemClock.uptimeMillis()) && !ProjectExporter.isSaving) drawer.retryAll()
             val complete = drawer.draw(scene, atMs, width, height, waitMs)
             target.swap()
-            if (!complete && clock == null) video.postDelayed({ queueDraw() }, 50)
+            val now = SystemClock.uptimeMillis()
+            retries.drawn(drawer.isBroken, now)
+            video.removeCallbacks(drawAgain)
+            val wait = if (complete) retries.leftMs(now) else 50L
+            if (wait != null && clock == null) video.postDelayed(drawAgain, wait)
         }.onFailure { _error.value = it.message ?: it.javaClass.simpleName }
     }
 

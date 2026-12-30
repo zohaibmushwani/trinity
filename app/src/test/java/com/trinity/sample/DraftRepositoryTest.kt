@@ -26,10 +26,10 @@ class DraftRepositoryTest {
     val tempFolder = TemporaryFolder()
 
     @Test
-    fun `save list duplicate and delete drafts round trip safely`() = runTest {
+    fun `save list and delete drafts round trip safely`() = runTest {
         val draftsDir = tempFolder.newFolder("drafts")
         val exportsDir = tempFolder.newFolder("exports")
-        val repo = JsonDraftRepository(draftsDir, exportsDir)
+        val repo = JsonDraftRepository(draftsDir, exportsDir, "My video")
 
         val saved = repo.saveDraft(
             ProjectDraft(
@@ -43,15 +43,11 @@ class DraftRepositoryTest {
             )
         ).getOrThrow()
 
-        assertEquals("Untitled Edit", saved.title)
+        assertEquals("My video", saved.title)
         assertEquals(1, repo.listDrafts().size)
-
-        val copy = repo.duplicateDraft(saved.id).getOrThrow()
-        assertEquals("Untitled Edit (Copy)", copy.title)
-        assertEquals(2, repo.listDrafts().size)
 
         repo.deleteDraft(saved.id).getOrThrow()
-        assertEquals(1, repo.listDrafts().size)
+        assertEquals(0, repo.listDrafts().size)
     }
 
     @Test

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Effects on faces in the live camera -->
+    <string name="face_none">None</string>
+    <string name="face_cat">Cat</string>
+    <string name="face_dog">Dog</string>
+    <string name="face_bunny">Bunny</string>
+    <string name="face_sunglasses">Shades</string>
+    <string name="face_crown">Crown</string>
+    <string name="face_flowers">Flowers</string>
+    <string name="face_hearts">Hearts</string>
+    <string name="face_blush">Blush</string>
+    <string name="face_moustache">Moustache</string>
+    <string name="face_halo">Halo</string>
+    <string name="face_smooth">Smooth skin</string>
+    <string name="face_percent">%1$d%%</string>
+    <string name="face_show">Show your face</string>
+    <string name="face_getting_ready">Getting ready…</string>
+    <string name="face_not_here">Face effects do not work on this phone</string>
+    <string name="face_bright">Brighten</string>
+    <string name="face_tab_stickers">Stickers</string>
+    <string name="face_tab_makeup">Makeup</string>
+    <string name="face_tab_beauty">Beauty</string>
+    <string name="makeup_strength">Strength</string>
+    <string name="makeup_natural">Natural</string>
+    <string name="makeup_rose">Rose</string>
+    <string name="makeup_peach">Peach</string>
+    <string name="makeup_red">Red</string>
+    <string name="makeup_berry">Berry</string>
+    <string name="makeup_evening">Evening</string>
+</resources>

@@ -68,6 +68,54 @@ object TimelineEditor {
     }
 
     /**
+     * Rows for things that cover each other in the picture. [items] go from the back to the front,
+     * and an item always gets a higher row than whatever it covers.
+     */
+    fun layerRows(items: List<ItemSpan>): Map<ItemRef, Int> {
+        val rows = LinkedHashMap<ItemRef, Int>()
+        items.forEachIndexed { i, item ->
+            val below = items.subList(0, i).filter { it.meets(item) }.maxOfOrNull { rows.getValue(it.ref) } ?: -1
+            rows[item.ref] = below + 1
+        }
+        return rows
+    }
+
+    private fun ItemSpan.meets(other: ItemSpan) = startMs < other.endMs && other.startMs < endMs
+
+    /**
+     * Moves an item in front of the next [steps] things it overlaps, or behind them when negative.
+     * Items that do not overlap look the same in any order, so nothing changes for them.
+     */
+    fun restack(p: EditorSnapshot, ref: ItemRef, steps: Int): EditorSnapshot = when (ref.kind) {
+        ItemKind.VIDEO_OVERLAY -> p.copy(pipOverlays = restacked(p, ref, p.pipOverlays, steps) { it.id })
+        ItemKind.EFFECT -> p.copy(appliedEffects = restacked(p, ref, p.appliedEffects, steps) { it.id })
+        ItemKind.TEXT -> p.copy(textOverlays = restacked(p, ref, p.textOverlays, steps) { it.id })
+        ItemKind.STICKER -> p.copy(stickers = restacked(p, ref, p.stickers, steps) { it.id })
+        ItemKind.CLIP, ItemKind.CAPTION, ItemKind.SOUND -> p
+    }
+
+    private fun <T> restacked(p: EditorSnapshot, ref: ItemRef, list: List<T>, steps: Int, id: (T) -> String): List<T> {
+        val from = list.indexOfFirst { id(it) == ref.id }
+        val spans = spans(p).filter { it.ref.kind == ref.kind }.associateBy { it.ref.id }
+        val own = spans[ref.id]
+        if (from < 0 || own == null || steps == 0) return list
+        val way = if (steps > 0) from + 1..list.lastIndex else from - 1 downTo 0
+        val passed = way.filter { spans.getValue(id(list[it])).meets(own) }.take(abs(steps))
+        val to = passed.lastOrNull() ?: return list
+        return list.toMutableList().apply { add(to, removeAt(from)) }
+    }
+
+    /** True when no clip can be heard. Still pictures have no sound, so they do not count. */
+    fun areClipsMuted(p: EditorSnapshot): Boolean =
+        p.clips.any { !it.isFreezeFrame } && (p.originalVolume == 0f || p.clips.all { it.isFreezeFrame || it.isMuted })
+
+    /** Turns the sound of all clips off or on. */
+    fun muteClips(p: EditorSnapshot, muted: Boolean): EditorSnapshot = p.copy(
+        clips = p.clips.map { if (it.isFreezeFrame) it else it.copy(isMuted = muted) },
+        originalVolume = if (!muted && p.originalVolume == 0f) 1f else p.originalVolume
+    )
+
+    /**
      * Moves one edge of an item by [deltaMs] of timeline time, measured from [p]. Clips on the
      * main lane close the gap; other items keep their opposite edge where it is.
      */
@@ -145,12 +193,18 @@ object TimelineEditor {
     fun split(p: EditorSnapshot, ref: ItemRef, atMs: Long, newId: String = newId()): EditorSnapshot {
         val span = span(p, ref) ?: return p
         if (atMs - span.startMs < MIN_ITEM_MS || span.endMs - atMs < MIN_ITEM_MS) return p
-        if (ref.kind == ItemKind.CLIP) return splitClip(p, ref.id, atMs - span.startMs, newId)
         val second = ItemRef(ref.kind, newId)
+        if (ref.kind == ItemKind.CLIP) return Motions.shareOut(splitClip(p, ref.id, atMs - span.startMs, newId), ref, second)
         val both = addCopy(p, ref, newId)
         val left = place(both, ref, span.startMs, atMs, 0L)
         val right = place(left, second, atMs, span.endMs, atMs - span.startMs)
-        if (ref.kind != ItemKind.SOUND) return right
+        if (ref.kind == ItemKind.CAPTION) {
+            // Each part keeps the words that are said during it.
+            val words = p.captions.first { it.id == ref.id }.text
+            val (before, after) = CaptionEdits.divide(words, (atMs - span.startMs).toFloat() / (span.endMs - span.startMs))
+            return right.copy(captions = CaptionEdits.setText(CaptionEdits.setText(right.captions, ref.id, before), newId, after))
+        }
+        if (ref.kind != ItemKind.SOUND) return Motions.shareOut(right, ref, second)
         // A fade belongs to an end of the sound, so each part keeps only its own.
         return right.copy(sounds = right.sounds.map {
             when (it.id) {
@@ -161,41 +215,52 @@ object TimelineEditor {
         })
     }
 
-    /** Places that a dragged edge should stick to. */
+    /**
+     * Places that a dragged edge should stick to. The other clips move along when a clip is
+     * trimmed, so their edges are no places to stick to then.
+     */
     fun snapPoints(p: EditorSnapshot, playheadMs: Long, moving: ItemRef?): List<Long> = buildList {
         add(0L)
         add(playheadMs)
         addAll(p.beatMarkersMs)
-        spans(p).filter { it.ref != moving }.forEach {
+        spans(p).filter { it.ref != moving && !(moving?.kind == ItemKind.CLIP && it.ref.kind == ItemKind.CLIP) }.forEach {
             add(it.startMs)
             add(it.endMs)
         }
     }.distinct().sorted()
 
     /** Shift that puts the closest of [edgesMs] on a snap point, or null if none is near. */
-    fun snapShift(edgesMs: List<Long>, points: List<Long>, reachMs: Long): Long? =
-        edgesMs.flatMap { edge -> points.map { it - edge } }
-            .filter { abs(it) <= reachMs }
-            .minByOrNull { abs(it) }
+    fun snapShift(edgesMs: List<Long>, points: List<Long>, reachMs: Long): Long? {
+        // Runs for every movement of the finger, over thousands of beats in a long project.
+        var best: Long? = null
+        for (edge in edgesMs) for (point in points) {
+            val shift = point - edge
+            if (abs(shift) <= reachMs && (best == null || abs(shift) < abs(best))) best = shift
+        }
+        return best
+    }
 
     private fun trimClip(clip: MediaClip, edge: TrimEdge, deltaMs: Long): MediaClip {
         if (clip.isFreezeFrame) {
             val change = if (edge == TrimEdge.END) deltaMs else -deltaMs
             val length = (clip.durationMs + change).coerceIn(MIN_ITEM_MS, MAX_STILL_MS)
-            return clip.copy(durationMs = length, trimStartMs = 0L, trimEndMs = length)
+            val trimmed = clip.copy(durationMs = length, trimStartMs = 0L, trimEndMs = length)
+            return OwnMoves.follow(clip, trimmed, if (edge == TrimEdge.START) length - clip.durationMs else 0L)
         }
         // The average speed keeps the handle under the finger, also with a speed curve.
         val span = clip.safeTrimEndMs - clip.safeTrimStartMs
-        val speed = span.toDouble() / clip.effectiveDurationMs
+        val speed = clip.averageSpeed
         val delta = (deltaMs * speed).roundToLong()
-        val shortest = (MIN_ITEM_MS * speed).roundToLong().coerceIn(100L, maxOf(100L, clip.durationMs))
-        return if (edge == TrimEdge.START) {
+        // A clip that is already shorter, because it plays very fast, stays as it is.
+        val shortest = (MIN_ITEM_MS * speed).roundToLong().coerceIn(100L, maxOf(100L, clip.durationMs)).coerceAtMost(span)
+        val trimmed = if (edge == TrimEdge.START) {
             val latest = maxOf(0L, clip.safeTrimEndMs - shortest)
             clip.copy(trimStartMs = (clip.safeTrimStartMs + delta).coerceIn(0L, latest), trimEndMs = clip.safeTrimEndMs)
         } else {
             val earliest = minOf(clip.durationMs, clip.safeTrimStartMs + shortest)
             clip.copy(trimStartMs = clip.safeTrimStartMs, trimEndMs = (clip.safeTrimEndMs + delta).coerceIn(earliest, clip.durationMs))
         }
+        return OwnMoves.follow(clip, trimmed)
     }
 
     private fun splitClip(p: EditorSnapshot, id: String, offsetMs: Long, newId: String): EditorSnapshot {
@@ -220,7 +285,7 @@ object TimelineEditor {
         val atCut = InterpolationEngine.evaluateKeyframes(clip.keyframes, offsetMs)
         fun hold(at: Long) = KeyframeItem(
             timeOffsetMs = at, scale = atCut.scale, offsetX = atCut.offsetX, offsetY = atCut.offsetY,
-            rotationDeg = atCut.rotationDeg, opacity = atCut.opacity
+            rotationDeg = atCut.rotationDeg, opacity = atCut.opacity, volume = atCut.volume
         )
         val firstFrames = if (after.isEmpty()) before else before.filter { it.timeOffsetMs < offsetMs } + hold(offsetMs)
         val secondFrames = if (clip.keyframes.isEmpty()) emptyList() else
@@ -240,7 +305,7 @@ object TimelineEditor {
     private fun sourceRoom(p: EditorSnapshot, ref: ItemRef): Pair<Long, Long> {
         when (ref.kind) {
             ItemKind.SOUND -> p.sounds.find { it.id == ref.id }?.let {
-                return it.trimStartMs to maxOf(0L, it.sourceDurationMs - it.trimEndMs)
+                return it.room()
             }
             ItemKind.VIDEO_OVERLAY -> p.pipOverlays.find { it.id == ref.id }?.let {
                 if (it.isVideo && it.sourceDurationMs > 0) {
@@ -265,11 +330,9 @@ object TimelineEditor {
         ItemKind.STICKER -> p.copy(stickers = p.stickers.map { if (it.id == ref.id) it.copy(startMs = start, endMs = end) else it })
         ItemKind.SOUND -> p.copy(sounds = p.sounds.map {
             if (it.id != ref.id) return@map it
-            val from = it.trimStartMs + sourceShift
             val length = end - start
-            it.copy(
-                startMs = start, trimStartMs = from, trimEndMs = from + length,
-                fadeInMs = it.fadeInMs.coerceAtMost(length), fadeOutMs = it.fadeOutMs.coerceAtMost(length)
+            it.part(sourceShift, length).copy(
+                startMs = start, fadeInMs = it.fadeInMs.coerceAtMost(length), fadeOutMs = it.fadeOutMs.coerceAtMost(length)
             )
         })
     }
@@ -286,5 +349,5 @@ object TimelineEditor {
 
     private fun newId() = UUID.randomUUID().toString()
 
-    private const val MAX_STILL_MS = 60_000L
+    const val MAX_STILL_MS = 60_000L
 }

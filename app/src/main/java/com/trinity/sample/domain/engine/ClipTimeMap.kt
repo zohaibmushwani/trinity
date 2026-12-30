@@ -1,6 +1,7 @@
 package com.trinity.sample.domain.engine
 
 import com.trinity.sample.data.model.MediaClip
+import com.trinity.sample.data.model.SpeedLimits
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sqrt
@@ -12,7 +13,7 @@ import kotlin.math.sqrt
  */
 class ClipTimeMap(private val sourceMs: Double, points: List<Pair<Float, Float>>) {
     private val at = points.map { it.first.toDouble() * sourceMs }
-    private val slowness = points.map { 1.0 / it.second.coerceIn(0.25f, 4f) }
+    private val slowness = points.map { 1.0 / SpeedLimits.clip(it.second) }
     private val starts = DoubleArray(points.size).also { out ->
         for (i in 1 until points.size) {
             out[i] = out[i - 1] + (at[i] - at[i - 1]) * (slowness[i - 1] + slowness[i]) / 2
@@ -52,10 +53,16 @@ class ClipTimeMap(private val sourceMs: Double, points: List<Pair<Float, Float>>
         return starts[i - 1] + w * x + (slowness[i] - w) / (2 * span) * x * x
     }
 
+    /** Like [toTimelineMs], but goes on before the start and after the end at the speed the clip has there. */
+    fun toTimelineMsBeyond(sourceOffsetMs: Double): Double = when {
+        sourceOffsetMs < 0 -> sourceOffsetMs * slowness.first()
+        sourceOffsetMs > sourceMs -> timelineMs + (sourceOffsetMs - sourceMs) * slowness.last()
+        else -> toTimelineMs(sourceOffsetMs)
+    }
+
     companion object {
         fun of(clip: MediaClip): ClipTimeMap {
-            val span = if (clip.isFreezeFrame) clip.durationMs else clip.safeTrimEndMs - clip.safeTrimStartMs
-            return ClipTimeMap(span.toDouble(), clip.speedPoints)
+            return ClipTimeMap(clip.sourceSpanMs.toDouble(), clip.speedPoints)
         }
     }
 }

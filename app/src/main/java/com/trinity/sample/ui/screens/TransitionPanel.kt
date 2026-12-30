@@ -7,50 +7,49 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.trinity.sample.R
 import com.trinity.sample.data.model.TransitionPreset
 import com.trinity.sample.domain.engine.Join
 import com.trinity.sample.domain.engine.Joins
+import com.trinity.sample.ui.components.ChoiceGroup
+import com.trinity.sample.ui.components.GroupedChoices
+import com.trinity.sample.ui.components.MovingPicture
 import com.trinity.sample.ui.components.PictureChoice
-import kotlin.math.PI
-import kotlin.math.hypot
-import kotlin.math.roundToInt
-import kotlin.math.sin
+import com.trinity.sample.ui.components.choiceWidth
+import com.trinity.sample.ui.components.rememberTileMaker
 
 private val VioletLight = Color(0xFFB98CFF)
+
+/** The gentlest first. */
+internal enum class TransitionGroup(@StringRes val title: Int, vararg val kinds: TransitionPreset) {
+    BASIC(
+        R.string.transitions_basic, TransitionPreset.NONE, TransitionPreset.DISSOLVE, TransitionPreset.FADE, TransitionPreset.BLUR, TransitionPreset.WIPE
+    ),
+    MOVE(
+        R.string.transitions_move, TransitionPreset.SLIDE, TransitionPreset.SLIDE_UP, TransitionPreset.SLIDE_DOWN, TransitionPreset.WHIP_LEFT,
+        TransitionPreset.WHIP_RIGHT, TransitionPreset.ZOOM, TransitionPreset.SPIN, TransitionPreset.TWIRL
+    ),
+    SHAPE(
+        R.string.transitions_shape, TransitionPreset.CIRCLE, TransitionPreset.HEART, TransitionPreset.CLOCK, TransitionPreset.DOORS, TransitionPreset.PIXELS
+    ),
+    LIGHT(R.string.transitions_light, TransitionPreset.FLASH, TransitionPreset.GLOW, TransitionPreset.BURN, TransitionPreset.GLITCH)
+}
 
 /** Every choice moves, and shows the user's own two clips: [from] and [to]. */
 @Composable
@@ -62,6 +61,7 @@ fun TransitionPanel(
     onLength: (Long) -> Unit,
     onEverywhere: (() -> Unit)?
 ) {
+    // Rests on both clips for a moment, so that it is clear what turns into what.
     val clock = rememberInfiniteTransition(label = "transitions").animateFloat(
         0f, 1f,
         infiniteRepeatable(keyframes {
@@ -71,45 +71,44 @@ fun TransitionPanel(
         }),
         label = "progress"
     )
-    val first = remember(from) { from?.asImageBitmap() }
-    val second = remember(to) { to?.asImageBitmap() }
-    val list = rememberLazyListState((TransitionChoices.indexOf(join.transition) - 1).coerceAtLeast(0))
+    val names = TransitionGroup.entries.map { stringResource(it.title) }
+    val groups = remember(names) { TransitionGroup.entries.map { ChoiceGroup(names[it.ordinal], it.kinds.toList()) } }
+    val tiles = rememberTileMaker()
+    val isPlain = join.transition == TransitionPreset.NONE
+    val everywhere = stringResource(R.string.transition_everywhere)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-        LazyRow(state = list, horizontalArrangement = Arrangement.spacedBy(2.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
-            items(TransitionChoices, key = { it.name }) { choice ->
-                PictureChoice(
-                    stringResource(choice.title), choice == join.transition, { onChoose(choice) },
-                    Modifier.testTag("transition_${choice.name.lowercase()}")
-                ) {
-                    Canvas(Modifier.fillMaxSize()) { drawTransition(choice, clock.value, first, second) }
+        GroupedChoices(
+            groups, join.transition, { it.name },
+            before = if (isPlain || onEverywhere == null) null else ({
+                ToolActionChip(
+                    Icons.Rounded.DoneAll, stringResource(R.string.transition_all), onEverywhere,
+                    Modifier.semantics { contentDescription = everywhere }.testTag("transition_everywhere")
+                )
+            })
+        ) { choice ->
+            PictureChoice(
+                stringResource(choice.title), choice == join.transition, { onChoose(choice) }, Modifier.testTag("transition_${choice.name.lowercase()}"),
+                choiceWidth(), 100.dp
+            ) {
+                MovingPicture(from, Triple(choice, from, to), Modifier.fillMaxSize(), { clock.value }) {
+                    when {
+                        from == null || to == null -> null
+                        choice == TransitionPreset.NONE -> listOf(from, to)
+                        else -> tiles.transition(choice, from, to)
+                    }
                 }
             }
         }
-        if (join.transition == TransitionPreset.NONE) {
-            PanelLabel(stringResource(R.string.transition_hint), Modifier.padding(vertical = 12.dp))
-        } else {
-            val lengthMs = join.halfMs * 2
-            if (join.longestMs > Joins.SHORTEST_MS) {
-                StudioLabeledSlider(
-                    stringResource(R.string.transition_length), lengthMs / 1000f, Joins.SHORTEST_MS / 1000f..join.longestMs / 1000f,
-                    stringResource(R.string.seconds, "%.1f".format(lengthMs / 1000f)), VioletLight, neutral = Joins.SHORTEST_MS / 1000f
-                ) { onLength((it * 1000).toLong()) }
-            }
-            if (onEverywhere != null) {
-                ToolActionChip(
-                    Icons.Rounded.DoneAll, stringResource(R.string.transition_everywhere), onEverywhere,
-                    Modifier.align(Alignment.CenterHorizontally).testTag("transition_everywhere")
-                )
-            }
+        if (isPlain) PanelLabel(stringResource(R.string.transition_hint), Modifier.padding(vertical = 12.dp))
+        else if (join.longestMs > Joins.SHORTEST_MS) {
+            val seconds = join.halfMs * 2 / 1000f
+            StudioLabeledSlider(
+                stringResource(R.string.transition_length), seconds, Joins.SHORTEST_MS / 1000f..join.longestMs / 1000f,
+                stringResource(R.string.seconds, "%.1f".format(seconds)), VioletLight, neutral = Joins.SHORTEST_MS / 1000f
+            ) { onLength((it * 1000).toLong()) }
         }
     }
 }
-
-/** The gentlest first. */
-internal val TransitionChoices = listOf(
-    TransitionPreset.NONE, TransitionPreset.DISSOLVE, TransitionPreset.SLIDE, TransitionPreset.ZOOM, TransitionPreset.FADE,
-    TransitionPreset.FLASH, TransitionPreset.CIRCLE, TransitionPreset.WIPE, TransitionPreset.SPIN, TransitionPreset.SLIDE_UP
-)
 
 @get:StringRes
 private val TransitionPreset.title: Int
@@ -124,61 +123,16 @@ private val TransitionPreset.title: Int
         TransitionPreset.WIPE -> R.string.transition_wipe
         TransitionPreset.CIRCLE -> R.string.transition_circle
         TransitionPreset.SPIN -> R.string.transition_spin
+        TransitionPreset.BLUR -> R.string.transition_blur
+        TransitionPreset.GLITCH -> R.string.transition_glitch
+        TransitionPreset.WHIP_LEFT -> R.string.transition_whip_left
+        TransitionPreset.WHIP_RIGHT -> R.string.transition_whip_right
+        TransitionPreset.SLIDE_DOWN -> R.string.transition_slide_down
+        TransitionPreset.TWIRL -> R.string.transition_twirl
+        TransitionPreset.PIXELS -> R.string.transition_pixels
+        TransitionPreset.CLOCK -> R.string.transition_clock
+        TransitionPreset.DOORS -> R.string.transition_doors
+        TransitionPreset.BURN -> R.string.transition_burn
+        TransitionPreset.HEART -> R.string.transition_heart
+        TransitionPreset.GLOW -> R.string.transition_glow
     }
-
-/** The same movements as kTransitionShader in shaders.h, drawn small. */
-private fun DrawScope.drawTransition(kind: TransitionPreset, p: Float, from: ImageBitmap?, to: ImageBitmap?) {
-    val e = p * p * (3 - 2 * p)
-    val w = size.width
-    val h = size.height
-    fun first(alpha: Float = 1f) = drawCover(from, Color(0xFF5C8DFF), alpha)
-    fun second(alpha: Float = 1f) = drawCover(to, Color(0xFFFF9D4D), alpha)
-    when (kind) {
-        TransitionPreset.NONE -> if (p < 0.5f) first() else second()
-        TransitionPreset.FADE, TransitionPreset.FLASH -> {
-            if (p < 0.5f) first() else second()
-            drawRect(if (kind == TransitionPreset.FADE) Color.Black else Color.White, alpha = 1 - kotlin.math.abs(2 * p - 1))
-        }
-        TransitionPreset.DISSOLVE -> {
-            first()
-            second(p)
-        }
-        TransitionPreset.SLIDE -> {
-            translate(left = -e * w) { first() }
-            translate(left = (1 - e) * w) { second() }
-        }
-        TransitionPreset.SLIDE_UP -> {
-            translate(top = -e * h) { first() }
-            translate(top = (1 - e) * h) { second() }
-        }
-        TransitionPreset.ZOOM -> {
-            scale(1 + e * 1.4f) { first() }
-            second(((p - 0.35f) / 0.5f).coerceIn(0f, 1f))
-        }
-        TransitionPreset.WIPE -> {
-            first()
-            clipRect(right = e * w) { second() }
-        }
-        TransitionPreset.CIRCLE -> {
-            first()
-            val circle = Path().apply { addOval(Rect(center, e * hypot(w, h) / 2)) }
-            clipPath(circle) { second() }
-        }
-        TransitionPreset.SPIN -> scale(1 + 1.6f * sin(p * PI).toFloat()) {
-            if (p < 0.5f) rotate(p * 90) { first() } else rotate((p - 1) * 90) { second() }
-        }
-    }
-}
-
-private fun DrawScope.drawCover(picture: ImageBitmap?, instead: Color, alpha: Float) {
-    if (picture == null) return drawRect(instead, alpha = alpha)
-    val scale = maxOf(size.width / picture.width, size.height / picture.height)
-    val w = picture.width * scale
-    val h = picture.height * scale
-    clipRect {
-        drawImage(
-            picture, dstOffset = IntOffset(((size.width - w) / 2).roundToInt(), ((size.height - h) / 2).roundToInt()),
-            dstSize = IntSize(w.roundToInt(), h.roundToInt()), alpha = alpha
-        )
-    }
-}

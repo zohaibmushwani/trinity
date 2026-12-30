@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="captions_tab_lines">Lines</string>
+    <string name="captions_tab_look">Look</string>
+    <string name="captions_type">Type</string>
+    <string name="captions_import">Import file</string>
+    <string name="captions_tap_along">Tap along</string>
+    <string name="captions_save">Save as SRT</string>
+    <string name="captions_empty">No captions yet. Type a line, bring in a file, speak, or tap along to your own words.</string>
+    <string name="captions_line">Caption at %1$s</string>
+    <string name="captions_start">Start</string>
+    <string name="captions_end">End</string>
+    <string name="captions_start_earlier">Start earlier</string>
+    <string name="captions_start_later">Start later</string>
+    <string name="captions_end_earlier">End earlier</string>
+    <string name="captions_end_later">End later</string>
+    <string name="captions_here">Here</string>
+    <string name="captions_start_here">Start the line at the playhead</string>
+    <string name="captions_end_here">End the line at the playhead</string>
+    <string name="captions_split">Split</string>
+    <string name="captions_join">Join next</string>
+    <string name="captions_delete">Delete</string>
+
+    <string name="captions_paste_hint">Paste or type your words, one caption on each line</string>
+    <string name="captions_start_tapping">Start</string>
+    <string name="captions_tap_first">Tap when this starts</string>
+    <string name="captions_tap_next">Tap for the next line</string>
+    <string name="captions_tap_end">Tap when it ends</string>
+    <string name="captions_tap_count">%1$d of %2$d</string>
+    <string name="captions_tap_then">%1$d of %2$d · then: %3$s</string>
+    <string name="captions_tap_undo">Undo tap</string>
+    <string name="captions_tap_done">Done</string>
+    <string name="captions_cancel">Cancel</string>
+
+    <string name="captions_import_title">Bring in captions</string>
+    <string name="captions_import_body">This video has captions already.</string>
+    <string name="captions_replace">Replace the captions</string>
+    <string name="captions_keep">Keep both</string>
+    <string name="captions_file_empty">No captions were found in this file. Choose an SRT, LRC or WebVTT file.</string>
+    <string name="captions_file_big">This file is too large. A caption file is at most 2 MB.</string>
+    <string name="captions_file_unreadable">This file could not be opened</string>
+    <string name="captions_saved">Captions saved</string>
+    <string name="captions_save_failed">The captions could not be saved</string>
+    <string name="message_caption_split">Put the cursor between two words first. A very short line cannot be split.</string>
+
+    <plurals name="captions_added">
+        <item quantity="one">%d line added.</item>
+        <item quantity="other">%d lines added.</item>
+    </plurals>
+    <plurals name="captions_after_end">
+        <item quantity="one">%d line was after the end of the video and was left out.</item>
+        <item quantity="other">%d lines were after the end of the video and were left out.</item>
+    </plurals>
+    <plurals name="captions_damaged">
+        <item quantity="one">%d damaged part was skipped.</item>
+        <item quantity="other">%d damaged parts were skipped.</item>
+    </plurals>
+
+    <string name="captions_words_light">Light up each word</string>
+    <string name="captions_size">Size</string>
+    <string name="captions_height">Height</string>
+    <string name="captions_low">Low</string>
+    <string name="captions_middle">Middle</string>
+    <string name="captions_high">High</string>
+    <string name="captions_sample">Say it</string>
+    <string name="captions_move">Caption. Drag up or down to move all captions.</string>
+    <string name="captions_look_classic">Classic</string>
+    <string name="captions_look_bold">Bold</string>
+    <string name="captions_look_sunny">Sunny</string>
+    <string name="captions_look_box">Box</string>
+    <string name="captions_look_paper">Paper</string>
+    <string name="captions_look_glow">Glow</string>
+    <string name="captions_look_neon">Neon</string>
+    <string name="captions_look_shadow">Shadow</string>
+    <string name="captions_look_sunset">Sunset</string>
+    <string name="captions_look_pop">Pop</string>
+</resources>

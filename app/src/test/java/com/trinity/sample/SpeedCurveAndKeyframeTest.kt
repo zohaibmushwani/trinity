@@ -17,17 +17,6 @@ import org.junit.Test
 class SpeedCurveAndKeyframeTest {
 
     @Test
-    fun speedCurve_evaluatesAndClampsBoundaries() {
-        assertEquals(1.5f, InterpolationEngine.evaluateSpeedCurve(SpeedCurvePreset.NONE, 0.5f, 1.5f), 0.001f)
-        val heroStart = InterpolationEngine.evaluateSpeedCurve(SpeedCurvePreset.HERO, -0.2f)
-        val heroMid = InterpolationEngine.evaluateSpeedCurve(SpeedCurvePreset.HERO, 0.5f)
-        val heroEnd = InterpolationEngine.evaluateSpeedCurve(SpeedCurvePreset.HERO, 1.4f)
-        assertEquals(2.0f, heroStart, 0.01f)
-        assertTrue("Hero climax should be slow motion", heroMid < 0.6f)
-        assertEquals(1.8f, heroEnd, 0.01f)
-    }
-
-    @Test
     fun keyframes_handlesEmptySingleUnsortedAndLerp() {
         val empty = InterpolationEngine.evaluateKeyframes(emptyList(), 500L)
         assertEquals(1.0f, empty.scale, 0.001f)
@@ -63,14 +52,6 @@ class SpeedCurveAndKeyframeTest {
         val blurFg = InterpolationEngine.computeCanvasFitTransform(1080, 1920, 1080, 1080, CanvasScaleMode.BLUR_BG)
         assertTrue("BLUR_BG foreground should preserve full portrait height", blurFg.scaleX < 0.6f)
         assertEquals(1.0f, blurFg.scaleY, 0.001f)
-    }
-
-    @Test
-    fun beatMarkerSnapping_snapsOnlyWithinThreshold() {
-        val beats = listOf(1000L, 2200L, 3500L)
-        assertEquals(2200L, InterpolationEngine.snapToNearestBeat(2110L, beats, thresholdMs = 160L))
-        assertEquals(1500L, InterpolationEngine.snapToNearestBeat(1500L, beats, thresholdMs = 160L))
-        assertEquals(1234L, InterpolationEngine.snapToNearestBeat(1234L, emptyList(), thresholdMs = 160L))
     }
 
     @Test

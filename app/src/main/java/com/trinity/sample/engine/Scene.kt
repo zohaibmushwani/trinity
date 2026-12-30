@@ -1,16 +1,24 @@
 package com.trinity.sample.engine
 
+import com.trinity.sample.data.model.CanvasConfig
+import com.trinity.sample.data.model.CanvasScaleMode
 import com.trinity.sample.data.model.CaptionItem
+import com.trinity.sample.data.model.CaptionStyle
 import com.trinity.sample.data.model.EditorSnapshot
 import com.trinity.sample.data.model.FilterPreset
+import com.trinity.sample.data.model.Framing
 import com.trinity.sample.data.model.MediaClip
+import com.trinity.sample.data.model.Motion
 import com.trinity.sample.data.model.StickerOverlayItem
+import com.trinity.sample.data.model.TextLook
 import com.trinity.sample.data.model.TextOverlayItem
 import com.trinity.sample.data.model.TextStylePreset
 import com.trinity.sample.data.model.TransitionPreset
 import com.trinity.sample.domain.engine.ClipTimeMap
 import com.trinity.sample.domain.engine.InterpolationEngine
 import com.trinity.sample.domain.engine.Joins
+import com.trinity.sample.domain.engine.MotionMath
+import com.trinity.sample.domain.engine.MotionPose
 
 /** Where a layer's pixels come from. */
 sealed interface Picture {
@@ -23,17 +31,25 @@ sealed interface Picture {
     data class Text(
         val text: String, val style: TextStylePreset, val color: String,
         /** Letter height as a share of the shorter canvas side. */
-        val size: Float
+        val size: Float,
+        /** Font, edge and background. Null draws [style] as older projects did. */
+        val look: TextLook? = null,
+        /** Letters that can be seen, for a title that is being typed. The rest keeps its room. */
+        val letters: Int = Int.MAX_VALUE,
+        /** Which word has [wordColor], counted from 0, or -1. */
+        val word: Int = -1,
+        val wordColor: String? = null
     ) : Picture
 }
 
-data class SceneItem(val picture: Picture, val layer: Layer)
+/** [framing] is used for pictures whose size is only known once they are loaded; others have it in their layer. */
+data class SceneItem(val picture: Picture, val layer: Layer, val framing: Framing = Framing())
 
 /**
  * Works out what is on screen at any moment. The preview and the saved video both ask this
  * class, so they always show the same thing.
  */
-class Scene(private val project: EditorSnapshot, filters: List<FilterPreset>) {
+class Scene(private val project: EditorSnapshot, private val filters: List<FilterPreset>) {
     private class Placed(val clip: MediaClip, val startMs: Long, val decoder: String) {
         val endMs = startMs + clip.effectiveDurationMs
         /** How long before [startMs] and after [endMs] the clip is on screen, during a transition. */
@@ -43,7 +59,6 @@ class Scene(private val project: EditorSnapshot, filters: List<FilterPreset>) {
         val times = ClipTimeMap.of(clip)
     }
 
-    private val filter = filters.find { it.id == project.selectedFilterId && it.id != "original" }
     private val clips: List<Placed>
     val durationMs: Long
 
@@ -85,20 +100,19 @@ class Scene(private val project: EditorSnapshot, filters: List<FilterPreset>) {
             } else {
                 Picture.Image(item.path)
             }
-            add(
-                SceneItem(
-                    picture,
-                    Layer(
-                        isMain = false, width = item.width.toFloat(), height = item.height.toFloat(),
-                        x = item.positionX, y = item.positionY, scale = item.scale, opacity = item.opacity,
-                        cornerRadius = item.cornerRadiusDp / REFERENCE_WIDTH_DP
-                    )
-                )
+            val framed = FramingMath.frame(item.width.toFloat(), item.height.toFloat(), item.framing)
+            val layer = Layer(
+                isMain = false, width = framed.width, height = framed.height, uv = framed.uv,
+                x = item.positionX, y = item.positionY, scale = item.scale, rotation = item.rotationDeg, opacity = item.opacity,
+                cornerRadius = item.cornerRadiusDp / REFERENCE_WIDTH_DP
             )
+            add(SceneItem(picture, layer, item.framing).moved(pose(item.motion, item.startMs, item.endMs, time)))
         }
-        project.stickers.filter { isOn(it.startMs, it.endMs, time) }.forEach { add(sticker(it)) }
-        project.textOverlays.filter { isOn(it.startMs, it.endMs, time) }.forEach { add(text(it)) }
-        project.captions.filter { isOn(it.startMs, it.endMs, time) }.forEach { add(caption(it)) }
+        project.stickers.filter { isOn(it.startMs, it.endMs, time) }
+            .forEach { add(sticker(it).moved(pose(it.motion, it.startMs, it.endMs, time))) }
+        project.textOverlays.filter { isOn(it.startMs, it.endMs, time) }
+            .forEach { add(text(it).moved(pose(it.motion, it.startMs, it.endMs, time))) }
+        project.captions.filter { it.text.isNotBlank() && isOn(it.startMs, it.endMs, time) }.forEach { add(caption(it, project.captionStyle, time)) }
     }
 
     /** Videos that start within [aheadMs], so that their decoders can be made ready. */
@@ -112,29 +126,38 @@ class Scene(private val project: EditorSnapshot, filters: List<FilterPreset>) {
     private fun main(placed: Placed, time: Double): SceneItem {
         val clip = placed.clip
         val image = clip.freezeImagePath
-        val pose = InterpolationEngine.evaluateKeyframes(clip.keyframes, (time - placed.startMs).toLong())
+        val pose = InterpolationEngine.poseOf(clip, (time - placed.startMs).toLong())
+        val motion = MotionMath.at(clip.motion, time - placed.startMs, (placed.endMs - placed.startMs).toDouble())
+        val framed = FramingMath.frame(clip.displayWidth.toFloat(), clip.displayHeight.toFloat(), clip.framing)
         val canvas = project.canvasConfig
         val effect = project.appliedEffects.lastOrNull { isOn(it.startMs, it.endMs, time) }
-        val colors = project.adjustments
+        val colors = clip.look?.adjustments ?: project.adjustments
+        val filterId = clip.look?.filterId ?: project.selectedFilterId
+        val filter = filters.find { it.id == filterId && it.id != FilterPreset.NONE }
+        val intensity = clip.look?.filterIntensity ?: project.filterIntensity
         val top = parseColor(canvas.backgroundColorHex)
         return SceneItem(
             if (clip.isFreezeFrame && image != null) Picture.Image(image) else videoAt(placed, time),
             Layer(
-                isMain = true, width = clip.displayWidth.toFloat(), height = clip.displayHeight.toFloat(),
-                x = 0.5f + pose.offsetX, y = 0.5f + pose.offsetY, scale = pose.scale,
-                rotation = pose.rotationDeg, opacity = pose.opacity,
+                isMain = true, width = framed.width, height = framed.height, uv = framed.uv,
+                x = 0.5f + pose.offsetX + motion.offsetX, y = 0.5f + pose.offsetY + motion.offsetY, scale = pose.scale * motion.scale,
+                rotation = pose.rotationDeg + motion.rotationDeg, opacity = pose.opacity * motion.opacity,
                 look = Layer.Look(
                     scaleMode = canvas.scaleMode.ordinal, blur = canvas.blurIntensity,
                     backgroundTop = top, backgroundBottom = canvas.gradientEndHex?.let(::parseColor) ?: top,
-                    lutAsset = filter?.lutAssetPath, filterIntensity = if (filter == null) 0f else project.filterIntensity,
+                    lutAsset = filter?.lutAssetPath, filterIntensity = if (filter == null) 0f else intensity,
                     brightness = colors.brightness, contrast = colors.contrast, saturation = colors.saturation,
                     warmth = colors.warmth, vignette = colors.vignette, sharpen = colors.sharpen,
+                    highlights = colors.highlights, shadows = colors.shadows, greenPink = colors.tint, fade = colors.fade,
                     tint = filter?.let { listOf(it.tintRed, it.tintGreen, it.tintBlue) } ?: listOf(1f, 1f, 1f),
                     filterContrast = filter?.contrast ?: 1f, filterSaturation = filter?.saturation ?: 1f,
                     filterBrightness = filter?.brightness ?: 0f,
-                    effect = effect?.preset?.effectType?.ordinal ?: 0, effectSeconds = (time / 1000).toFloat()
+                    effect = effect?.preset?.effectType?.ordinal ?: 0, effectSeconds = (time / 1000).toFloat(),
+                    effectStrength = effect?.strength ?: 1f,
+                    backgroundImage = canvas.backgroundImagePath.takeIf { showsBackground(canvas) }
                 )
-            )
+            ),
+            clip.framing
         )
     }
 
@@ -144,28 +167,52 @@ class Scene(private val project: EditorSnapshot, filters: List<FilterPreset>) {
         usAt((placed.clip.safeTrimStartMs + placed.times.toSourceMsBeyond(time - placed.startMs)).coerceIn(0.0, placed.clip.durationMs.toDouble()))
     )
 
+    private fun pose(motion: Motion, startMs: Long, endMs: Long, time: Double) = MotionMath.at(motion, time - startMs, (endMs - startMs).toDouble())
+
+    private fun SceneItem.moved(by: MotionPose): SceneItem {
+        val shown = if (picture is Picture.Text && by.reveal < 1f) picture.copy(letters = (picture.text.length * by.reveal).toInt()) else picture
+        return copy(
+            picture = shown,
+            layer = layer.copy(
+                x = layer.x + by.offsetX, y = layer.y + by.offsetY, scale = layer.scale * by.scale,
+                rotation = layer.rotation + by.rotationDeg, opacity = layer.opacity * by.opacity
+            )
+        )
+    }
+
     private fun isOn(startMs: Long, endMs: Long, time: Double) = time >= startMs && time < endMs
     private fun usAt(ms: Double) = (ms * 1000).toLong()
 
     companion object {
-        private const val CAPTION_Y = 0.86f
         /** Corner radius was set in dp on a preview about this wide. */
         private const val REFERENCE_WIDTH_DP = 260f
 
+        /** Not behind the video itself when that is blurred and fills the canvas. */
+        fun showsBackground(canvas: CanvasConfig) = canvas.scaleMode != CanvasScaleMode.BLUR_BG
+
         fun text(item: TextOverlayItem) = SceneItem(
-            Picture.Text(item.text, item.style, item.colorHex, 0.075f * item.scale),
+            Picture.Text(item.text, item.style, item.colorHex, 0.075f * item.scale, item.look),
             Layer(isMain = false, x = item.positionX, y = item.positionY, rotation = item.rotationDeg)
         )
 
         fun sticker(item: StickerOverlayItem) = SceneItem(
-            Picture.Text(item.glyph, TextStylePreset.OUTLINE, "#FFFFFF", 0.18f * item.scale),
+            Picture.Text(item.glyph, TextStylePreset.OUTLINE, item.colorHex, 0.18f * item.scale),
             Layer(isMain = false, x = item.positionX, y = item.positionY, rotation = item.rotationDeg)
         )
 
-        fun caption(item: CaptionItem) = SceneItem(
-            Picture.Text(item.text, item.style, item.colorHex, 0.05f),
-            Layer(isMain = false, y = CAPTION_Y)
-        )
+        fun caption(item: CaptionItem, style: CaptionStyle = CaptionStyle(), timeMs: Double = item.startMs.toDouble()): SceneItem {
+            val words = item.text.split(Regex("\\s+")).count { it.isNotEmpty() }
+            val word = if (style.wordHex == null || words == 0) -1 else {
+                ((timeMs - item.startMs) / (item.endMs - item.startMs).coerceAtLeast(1L) * words).toInt().coerceIn(0, words - 1)
+            }
+            return SceneItem(
+                Picture.Text(
+                    item.text, item.style, if (style.look == null) item.colorHex else style.colorHex, 0.05f * style.size, style.look,
+                    word = word, wordColor = style.wordHex
+                ),
+                Layer(isMain = false, y = style.positionY)
+            )
+        }
 
         /** Reads "#RRGGBB" or "#AARRGGBB"; anything else is black. */
         fun parseColor(hex: String): Int {

@@ -18,7 +18,9 @@ data class Layer(
     val look: Look = Look(),
     /** TransitionPreset.ordinal when this main layer takes over from the main layer before it. */
     val transition: Int = 0,
-    val progress: Float = 0f
+    val progress: Float = 0f,
+    /** The part of the picture that is seen. [width] and [height] are the size of that part. */
+    val uv: UvMap = UvMap()
 ) {
     /** Colour, background and effect of the main video. Overlays ignore it. */
     data class Look(
@@ -34,15 +36,29 @@ data class Layer(
         val warmth: Float = 0f,
         val vignette: Float = 0f,
         val sharpen: Float = 0f,
+        val highlights: Float = 0f,
+        val shadows: Float = 0f,
+        val greenPink: Float = 0f,
+        val fade: Float = 0f,
         val tint: List<Float> = listOf(1f, 1f, 1f),
         val filterContrast: Float = 1f,
         val filterSaturation: Float = 1f,
         val filterBrightness: Float = 0f,
         val effect: Int = 0,
-        val effectSeconds: Float = 0f
+        val effectSeconds: Float = 0f,
+        val effectStrength: Float = 1f,
+        /** A picture file behind the video, in place of the colours. */
+        val backgroundImage: String? = null
     )
 
-    fun pack(out: FloatArray, index: Int, texture: Int, matrix: FloatArray?, lut: Int, pictureW: Float, pictureH: Float) {
+    /** A loaded picture for [Look.backgroundImage]. */
+    class Background(val texture: Int, val width: Int, val height: Int)
+
+    /** [transfer] is that of a [VideoSource]. */
+    fun pack(
+        out: FloatArray, index: Int, texture: Int, matrix: FloatArray?, lut: Int, pictureW: Float, pictureH: Float, background: Background? = null,
+        transfer: Int = 0
+    ) {
         var at = index * STRIDE
         fun put(value: Float) {
             out[at++] = value
@@ -59,18 +75,25 @@ data class Layer(
         putColor(look.backgroundBottom)
         put(lut.toFloat())
         listOf(
-            look.filterIntensity, look.brightness, look.contrast, look.saturation, look.warmth, look.vignette, look.sharpen
+            look.filterIntensity, look.brightness, look.contrast, look.saturation, look.warmth, look.vignette, look.sharpen,
+            look.highlights, look.shadows, look.greenPink, look.fade
         ).forEach(::put)
         look.tint.forEach(::put)
         listOf(
-            look.filterContrast, look.filterSaturation, look.filterBrightness, look.effect.toFloat(), look.effectSeconds
+            look.filterContrast, look.filterSaturation, look.filterBrightness, look.effect.toFloat(), look.effectSeconds,
+            look.effectStrength
         ).forEach(::put)
         put(transition.toFloat())
         put(progress)
+        listOf(uv.a, uv.b, uv.c, uv.d, uv.tx, uv.ty).forEach(::put)
+        put(background?.texture?.toFloat() ?: 0f)
+        put(background?.width?.toFloat() ?: 0f)
+        put(background?.height?.toFloat() ?: 0f)
+        put(transfer.toFloat())
         check(at == (index + 1) * STRIDE)
     }
 
     companion object {
-        const val STRIDE = 53
+        const val STRIDE = 68
     }
 }

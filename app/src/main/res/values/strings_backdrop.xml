@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- What is behind the person in the live camera -->
+    <string name="camera_backdrop">Background</string>
+    <string name="backdrop_none">None</string>
+    <string name="backdrop_blur">Blur</string>
+    <string name="backdrop_photo">Your photo</string>
+    <string name="backdrop_photo_change">Change photo</string>
+    <string name="backdrop_sunset">Sunset</string>
+    <string name="backdrop_light">Sunlight</string>
+    <string name="backdrop_city">City lights</string>
+    <string name="backdrop_clouds">Clouds</string>
+    <string name="backdrop_neon">Neon</string>
+    <string name="backdrop_studio">Studio</string>
+    <string name="backdrop_white">White</string>
+    <string name="backdrop_dark">Dark</string>
+    <string name="backdrop_peach">Peach</string>
+    <string name="backdrop_ocean">Ocean</string>
+    <string name="backdrop_violet">Violet</string>
+    <string name="backdrop_strength">Blur</string>
+    <string name="backdrop_getting_ready">Getting ready…</string>
+    <string name="backdrop_nobody">Step into the picture</string>
+    <string name="backdrop_photo_gone">This photo cannot be opened. Choose another one.</string>
+    <string name="backdrop_not_here">The background cannot be changed on this phone</string>
+</resources>

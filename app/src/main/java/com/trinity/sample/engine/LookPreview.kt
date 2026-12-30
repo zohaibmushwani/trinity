@@ -2,7 +2,6 @@ package com.trinity.sample.engine
 
 import android.content.res.AssetManager
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import com.trinity.sample.data.model.FilterPreset
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -21,10 +20,9 @@ object LookPreview {
             val pixels = IntArray(small.width * small.height)
             small.getPixels(pixels, 0, small.width, 0, 0, small.width, small.height)
             val table = filter.lutAssetPath?.let { path ->
-                val lut = assets.open(path).use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inScaled = false }) }
-                lut?.takeIf { it.width == 512 && it.height == 512 }?.let { bitmap ->
-                    IntArray(512 * 512).also { bitmap.getPixels(it, 0, 512, 0, 0, 512, 512) }
-                }.also { lut?.recycle() }
+                CubeLut.load(assets, path)?.let { bitmap ->
+                    IntArray(512 * 512).also { bitmap.getPixels(it, 0, 512, 0, 0, 512, 512) }.also { bitmap.recycle() }
+                }
             }
             apply(pixels, table, filter)
             Bitmap.createBitmap(pixels, small.width, small.height, Bitmap.Config.ARGB_8888)

@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,6 +38,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -45,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -68,6 +71,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -80,6 +85,7 @@ import com.trinity.sample.ui.theme.Glass
 import com.trinity.sample.ui.theme.Ink
 import com.trinity.sample.ui.theme.InkOnSun
 import com.trinity.sample.ui.theme.SoundAmber
+import com.trinity.sample.ui.theme.StudioBackground
 import com.trinity.sample.ui.theme.StudioSurfaceHigh
 import com.trinity.sample.ui.theme.TextMuted
 import com.trinity.sample.ui.theme.TextPlum
@@ -238,11 +244,34 @@ fun GlassButton(
     ) { Icon(icon, label, tint = if (active) Ink else Color.White.copy(alpha = if (enabled) 1f else 0.35f), modifier = Modifier.size(24.dp)) }
 }
 
+/** Lets a row that scrolls sideways fade into the dark where it goes on. */
+fun Modifier.fadingEdges(scroll: ScrollState, wide: Dp = 44.dp): Modifier = drawWithContent {
+    drawContent()
+    val edge = wide.toPx()
+    val isRtl = layoutDirection == LayoutDirection.Rtl
+    val more = ((scroll.maxValue - scroll.value) / edge).coerceIn(0f, 1f)
+    val before = (scroll.value / edge).coerceIn(0f, 1f)
+    fun shade(alpha: Float, from: Float, to: Float) {
+        if (alpha > 0f) drawRect(
+            Brush.horizontalGradient(listOf(StudioBackground.copy(alpha = alpha), StudioBackground.copy(alpha = 0f)), from, to),
+            Offset(minOf(from, to), 0f), Size(edge, size.height)
+        )
+    }
+    shade(if (isRtl) more else before, 0f, edge)
+    shade(if (isRtl) before else more, size.width, size.width - edge)
+}
+
 /** A tool: its own colour, a clear icon and its name. */
 @Composable
-fun ToolTile(icon: ImageVector, label: String, fill: Brush, onClick: () -> Unit, modifier: Modifier = Modifier, side: Dp = 50.dp) {
+fun ToolTile(
+    icon: ImageVector, label: String, fill: Brush, onClick: () -> Unit, modifier: Modifier = Modifier, side: Dp = 50.dp, isReady: Boolean = true
+) {
+    val light by animateFloatAsState(if (isReady) 1f else 0.38f, label = "ready")
+    val notReady = stringResource(R.string.tool_not_ready)
     Column(
-        modifier.press(onClick = onClick).padding(horizontal = 4.dp, vertical = 4.dp),
+        // It can still be tapped, and then says what it is waiting for.
+        modifier.press(onClick = onClick).semantics { if (!isReady) stateDescription = notReady }.graphicsLayer { alpha = light }
+            .padding(horizontal = 4.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Box(Modifier.size(side).background(fill, RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
@@ -377,24 +406,39 @@ fun PictureChoice(
     ) {
         picture()
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))))
-        Text(
-            label, style = MaterialTheme.typography.labelMedium, color = Color.White, textAlign = TextAlign.Center, maxLines = 2,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 4.dp, vertical = 6.dp)
-        )
+        val name = Modifier.align(Alignment.BottomCenter).padding(horizontal = 4.dp, vertical = 6.dp)
+        val style = MaterialTheme.typography.labelMedium
+        // A single long word must not break in the middle.
+        if (' ' in label) Text(label, name, Color.White, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, style = style)
+        else LineOfText(label, style, name)
     }
 }
 
-/** Two or three views of one tool, side by side. */
+/** Words on one line. The letters get smaller where there is little room, before anything is cut off. */
 @Composable
-fun Tabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+internal fun LineOfText(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = Color.White) {
+    var share by remember(text, style) { mutableFloatStateOf(1f) }
+    Text(
+        text, modifier, color, style = style.copy(fontSize = style.fontSize * share), maxLines = 1, overflow = TextOverflow.Ellipsis,
+        onTextLayout = { if (it.hasVisualOverflow && share > 0.65f) share -= 0.07f }
+    )
+}
+
+/** Two or three views of one tool, side by side. With more, [isTight] gives long names more room and makes letters smaller before a name is cut off. */
+@Composable
+fun Tabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, isTight: Boolean = false) {
     Row(modifier.clip(CircleShape).background(Glass).selectableGroup().padding(4.dp)) {
         labels.forEachIndexed { i, label ->
             val isOn = i == selected
             Box(
-                Modifier.weight(1f).heightIn(min = 44.dp).clip(CircleShape).background(if (isOn) Color.White else Color.Transparent)
-                    .selectable(isOn, role = Role.Tab) { onSelect(i) }.padding(horizontal = 8.dp),
+                Modifier.weight(if (isTight) label.length + 3f else 1f).heightIn(min = 44.dp).clip(CircleShape).background(if (isOn) Color.White else Color.Transparent)
+                    .selectable(isOn, role = Role.Tab) { onSelect(i) }.padding(horizontal = if (isTight) 4.dp else 8.dp),
                 contentAlignment = Alignment.Center
-            ) { Text(label, style = MaterialTheme.typography.labelLarge, color = if (isOn) Ink else TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            ) {
+                val style = MaterialTheme.typography.labelLarge
+                val color = if (isOn) Ink else TextPrimary
+                if (isTight) LineOfText(label, style, color = color) else Text(label, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }

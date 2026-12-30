@@ -2,7 +2,6 @@ package com.trinity.sample.engine
 
 import android.content.res.AssetManager
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.opengl.GLES20
 import android.opengl.GLUtils
 import android.os.Handler
@@ -13,6 +12,7 @@ import android.os.HandlerThread
  * video both use this class. Use it from the thread that owns the OpenGL context.
  */
 internal class FrameRenderer(private val assets: AssetManager) : AutoCloseable {
+    /** [width] and [height] are those of the picture, also when the graphics chip got a smaller one. */
     private class Texture(val id: Int, val width: Int, val height: Int)
 
     private val handle = NativeEngine.compositorCreate()
@@ -21,11 +21,18 @@ internal class FrameRenderer(private val assets: AssetManager) : AutoCloseable {
     private val videos = HashMap<String, VideoSource>()
     private val broken = HashSet<String>()
     /** Pictures, titles and colour tables by what they were made from. */
-    private val textures = HashMap<Any, Texture>()
+    private val textures = ByteBudget<Any, Texture>(TEXTURE_BYTES) { GLES20.glDeleteTextures(1, intArrayOf(it.id), 0) }
+    /** What could not be read or did not fit in memory, and what to call it. */
+    private val unread = LinkedHashMap<Any, String>()
+    private val largestSide: Int
     private var numbers = FloatArray(Layer.STRIDE * 8)
 
     init {
-        NativeEngine.compositorInit(handle, true)?.let { error(it) }
+        NativeEngine.compositorInit(handle, true)?.let {
+            close()
+            error(it)
+        }
+        largestSide = IntArray(1).also { GLES20.glGetIntegerv(GLES20.GL_MAX_TEXTURE_SIZE, it, 0) }[0].takeIf { it > 0 } ?: SMALLEST_LIMIT
     }
 
     /**
@@ -46,8 +53,13 @@ internal class FrameRenderer(private val assets: AssetManager) : AutoCloseable {
         for (item in items) {
             val lut = item.layer.look.lutAsset?.let { asset ->
                 used += asset
-                texture(asset) { loadLut(asset) }?.id
+                texture(asset, asset, used) { CubeLut.load(assets, asset) }?.id
             } ?: 0
+            val background = item.layer.look.backgroundImage?.let { path ->
+                val key = Picture.Image(path)
+                used += key
+                texture(key, path, used) { loadImage(path) }?.let { Layer.Background(it.id, it.width, it.height) }
+            }
             when (val picture = item.picture) {
                 is Picture.Video -> {
                     val source = video(picture)
@@ -60,25 +72,42 @@ internal class FrameRenderer(private val assets: AssetManager) : AutoCloseable {
                     complete = complete && source.isCurrent
                     val w = item.layer.width.takeIf { it > 0 } ?: 1f
                     val h = item.layer.height.takeIf { it > 0 } ?: 1f
-                    item.layer.pack(numbers, count++, source.textureId, source.matrix, lut, w, h)
+                    item.layer.pack(numbers, count++, source.textureId, source.matrix, lut, w, h, background, source.transfer)
                 }
                 else -> {
                     val key: Any = if (picture is Picture.Text) Triple(picture, width, height) else picture
                     used += key
-                    val texture = texture(key) {
+                    val name = if (picture is Picture.Text) picture.text else (picture as Picture.Image).path
+                    val texture = texture(key, name, used) {
                         if (picture is Picture.Text) OverlayPainter.paint(picture, width, height)
                         else loadImage((picture as Picture.Image).path)
                     } ?: continue
-                    val layer = if (picture is Picture.Text) item.layer.copy(scale = texture.width.toFloat() / width) else item.layer
-                    layer.pack(numbers, count++, texture.id, null, lut, texture.width.toFloat(), texture.height.toFloat())
+                    val framed = FramingMath.frame(texture.width.toFloat(), texture.height.toFloat(), item.framing)
+                    // A title is as large as it was painted; its layer says how much a movement changes that.
+                    val layer = if (picture is Picture.Text) item.layer.copy(scale = item.layer.scale * texture.width / width) else item.layer.copy(uv = framed.uv)
+                    layer.pack(numbers, count++, texture.id, null, lut, framed.width, framed.height, background)
                 }
             }
         }
         NativeEngine.compositorDraw(handle, numbers, count, width, height)
-        if (textures.size > MAX_TEXTURES) dropTextures(except = used)
+        textures.trim(inUse = used)
         // After drawing, so that getting ready never delays the picture on screen.
         soon.forEach { next -> video(next)?.let { source -> runCatching { source.show(next.timeUs, PREPARE_MS) } } }
         return complete
+    }
+
+    /** Videos that could not be opened are left out of the picture. Returns true if there were any; the next draw tries them again. */
+    fun retryBroken(): Boolean = broken.isNotEmpty().also { broken.clear() }
+
+    /** The same for pictures, titles and colour tables. Returns the path or the words of one that is missing, or null. */
+    fun retryUnread(): String? = unread.values.firstOrNull().also { unread.clear() }
+
+    /** True when something is left out of the picture. */
+    val isBroken: Boolean get() = broken.isNotEmpty() || unread.isNotEmpty()
+
+    fun retryAll() {
+        retryBroken()
+        retryUnread()
     }
 
     private fun video(picture: Picture.Video): VideoSource? {
@@ -101,13 +130,38 @@ internal class FrameRenderer(private val assets: AssetManager) : AutoCloseable {
         }
     }
 
-    private fun texture(key: Any, load: () -> Bitmap?): Texture? {
-        textures[key]?.let { return it.takeIf { texture -> texture.id != 0 } }
+    private fun texture(key: Any, name: String, used: Set<Any>, load: () -> Bitmap?): Texture? {
+        textures[key]?.let { return it }
+        if (key in unread) return null
         val bitmap = runCatching { load() }.getOrNull()
-        if (bitmap == null) {
-            textures[key] = Texture(0, 0, 0)
-            return null
+        val texture = bitmap?.let { full ->
+            val fitting = runCatching { fitting(full) }.getOrNull()
+            val id = fitting?.let {
+                upload(it) ?: run {
+                    textures.trim(inUse = used, most = 0)
+                    upload(it)
+                }
+            }
+            val bytes = fitting?.byteCount?.toLong() ?: 0L
+            if (fitting !== full) fitting?.recycle()
+            id?.let { Texture(it, full.width, full.height) }?.also { textures.put(key, it, bytes) }.also { full.recycle() }
         }
+        if (texture == null) unread[key] = name
+        return texture
+    }
+
+    /** A long title on a large canvas can be more than the graphics chip takes. */
+    private fun fitting(bitmap: Bitmap): Bitmap {
+        val share = MediaImages.share(bitmap.width, bitmap.height, largestSide, Long.MAX_VALUE)
+        if (share == 1f) return bitmap
+        return Bitmap.createScaledBitmap(bitmap, (bitmap.width * share).toInt().coerceAtLeast(1), (bitmap.height * share).toInt().coerceAtLeast(1), true)
+    }
+
+    /** Null if the graphics chip has no room for it. */
+    private fun upload(bitmap: Bitmap): Int? {
+        // Errors of earlier calls would look like one of this.
+        var left = MOST_ERRORS
+        while (GLES20.glGetError() != GLES20.GL_NO_ERROR && left > 0) left--
         val ids = IntArray(1)
         GLES20.glGenTextures(1, ids, 0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ids[0])
@@ -115,31 +169,18 @@ internal class FrameRenderer(private val assets: AssetManager) : AutoCloseable {
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
-        return Texture(ids[0], bitmap.width, bitmap.height).also {
-            textures[key] = it
-            bitmap.recycle()
-        }
+        val isSent = runCatching { GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0) }.isSuccess
+        if (isSent && GLES20.glGetError() == GLES20.GL_NO_ERROR) return ids[0]
+        GLES20.glDeleteTextures(1, ids, 0)
+        return null
     }
 
-    private fun dropTextures(except: Set<Any>) {
-        (textures.keys - except).forEach { key ->
-            val id = textures.remove(key)?.id ?: 0
-            if (id != 0) GLES20.glDeleteTextures(1, intArrayOf(id), 0)
-        }
-    }
-
-    private fun loadLut(asset: String): Bitmap? = assets.open(asset).use {
-        // Scaling would mix up the colours in the table.
-        BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inScaled = false })
-    }
-
-    private fun loadImage(path: String): Bitmap? = MediaImages.load(path, MAX_IMAGE_SIDE)
+    private fun loadImage(path: String): Bitmap? = MediaImages.load(path, minOf(largestSide, LONGEST_IMAGE), IMAGE_PIXELS)
 
     override fun close() {
         videos.values.forEach { runCatching { it.close() } }
         videos.clear()
-        dropTextures(emptySet())
+        textures.clear()
         NativeEngine.compositorDestroy(handle)
         callbacks.quitSafely()
     }
@@ -147,7 +188,13 @@ internal class FrameRenderer(private val assets: AssetManager) : AutoCloseable {
     private companion object {
         const val AHEAD_MS = 1_000L
         const val PREPARE_MS = 5L
-        const val MAX_TEXTURES = 24
-        const val MAX_IMAGE_SIDE = 2048
+        /** About seven photos. What is on screen can be more. */
+        const val TEXTURE_BYTES = 96L * 1024 * 1024
+        /** By area, so that a long screenshot or a wide panorama stays sharp too. */
+        const val IMAGE_PIXELS = 2048L * 2048
+        const val LONGEST_IMAGE = 8192
+        /** Every phone takes pictures of this size. */
+        const val SMALLEST_LIMIT = 2048
+        const val MOST_ERRORS = 8
     }
 }

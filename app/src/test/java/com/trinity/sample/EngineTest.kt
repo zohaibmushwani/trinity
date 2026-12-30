@@ -171,13 +171,6 @@ class EngineTest {
     }
 
     @Test
-    fun `beats are found on the hits`() {
-        val levels = List(200) { if (it % 10 == 3) 0.8f else if (it % 10 == 4) 0.4f else 0.05f }
-        assertEquals(List(20) { it * 500L + 150 }, Waveform.findBeats(levels))
-        assertTrue(Waveform.findBeats(List(200) { 0.5f }.toMutableList().also { it[0] = 0f }.map { 0.5f }).size <= 1)
-    }
-
-    @Test
     fun `a file delay in milliseconds becomes samples again`() {
         assertEquals(1024, SoundDelay.fileDelay(45158, 44100))
         assertEquals(1024, SoundDelay.fileDelay(49152, 48000))

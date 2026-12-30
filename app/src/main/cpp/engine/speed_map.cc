@@ -6,8 +6,9 @@
 namespace trinity {
 
 namespace {
-constexpr double kMinSpeed = 0.25;
-constexpr double kMaxSpeed = 4.0;
+// Same as SLOWEST and FASTEST in SpeedLimits.kt. The points arrive as floats.
+constexpr double kMinSpeed = 0.1f;
+constexpr double kMaxSpeed = 100.0f;
 
 double ClampSpeed(double speed) {
   if (!std::isfinite(speed) || speed <= 0) return 1.0;

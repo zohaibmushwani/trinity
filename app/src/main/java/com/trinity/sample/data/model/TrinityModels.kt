@@ -27,7 +27,8 @@ enum class CountdownOption(val seconds: Int, val label: String) {
 enum class VideoResolutionPreset(val width: Int, val height: Int, val label: String) {
     SD_540P(540, 960, "540p"),
     HD_720P(720, 1280, "720p"),
-    FHD_1080P(1080, 1920, "1080p");
+    FHD_1080P(1080, 1920, "1080p"),
+    UHD_2160P(2160, 3840, "4K");
 
     val shortSide: Int get() = minOf(width, height)
 }
@@ -51,13 +52,15 @@ data class CanvasConfig(
     val scaleMode: CanvasScaleMode = CanvasScaleMode.FILL,
     val blurIntensity: Float = 0.65f,           // 0.1f .. 1.0f
     val backgroundColorHex: String = "#08090C",
-    val gradientEndHex: String? = null
+    val gradientEndHex: String? = null,
+    /** A picture of the user behind the video, instead of the colours. Used with [CanvasScaleMode.FIT]. */
+    val backgroundImagePath: String? = null
 )
 
 enum class SpeedCurvePreset(
     val label: String,
     val subtitle: String,
-    /** Normalized control points (t in 0..1, speed multiplier in 0.25..4.0). */
+    /** Normalized control points (t in 0..1, speed), within [SpeedLimits]. */
     val points: List<Pair<Float, Float>>
 ) {
     NONE("Custom", "Flat speed", listOf(0f to 1f, 1f to 1f)),
@@ -76,14 +79,17 @@ data class SpeedPoint(val at: Float, val speed: Float)
 
 data class KeyframeItem(
     val id: String = UUID.randomUUID().toString(),
-    val timeOffsetMs: Long,
+    val timeOffsetMs: Long = 0L,
     val scale: Float = 1.0f,          // 0.5f .. 2.5f
     val offsetX: Float = 0.0f,        // -0.5f .. +0.5f normalized
     val offsetY: Float = 0.0f,        // -0.5f .. +0.5f normalized
     val rotationDeg: Float = 0.0f,    // -180f .. +180f
-    val opacity: Float = 1.0f         // 0.0f .. 1.0f
+    val opacity: Float = 1.0f,        // 0.0f .. 1.0f
+    /** Multiplies the clip's own volume. */
+    val volume: Float = 1.0f          // 0.0f .. 1.0f
 )
 
+/** Drawn on the whole frame for a while. The order is the same as in kEffectShader; projects save the name. */
 enum class GlEffectType(val folderKey: String, val displayLabel: String) {
     NONE("", "None"),
     FLASH_WHITE("flashWhite", "Flash"),
@@ -100,7 +106,29 @@ enum class GlEffectType(val folderKey: String, val displayLabel: String) {
     ZOOM_IN_OUT("zoomInOut", "Zoom"),
     VINTAGE_70S("70s", "70s VHS"),
     X_SIGNAL("x-signal", "X-Signal"),
-    RED_BLUE_VERTIGO("redBlueVertigo", "Vertigo");
+    RED_BLUE_VERTIGO("redBlueVertigo", "Vertigo"),
+    GRAIN("grain", "Grain"),
+    OLD_FILM("oldFilm", "Old film"),
+    LIGHT_LEAK("lightLeak", "Light leak"),
+    RAINBOW_EDGES("rainbowEdges", "Rainbow edges"),
+    PIXELS("pixels", "Pixels"),
+    MIRROR("mirror", "Mirror"),
+    KALEIDOSCOPE("kaleidoscope", "Kaleidoscope"),
+    HEARTBEAT("heartbeat", "Heartbeat"),
+    STROBE("strobe", "Strobe"),
+    SNOW("snow", "Snow"),
+    RAIN("rain", "Rain"),
+    SPARKLE("sparkle", "Sparkle"),
+    FISH_EYE("fishEye", "Fish eye"),
+    NIGHT_VISION("nightVision", "Night vision"),
+    COMIC("comic", "Comic");
+
+    /** False if it is either there or not, like copies of the picture. */
+    val hasStrength: Boolean
+        get() = when (this) {
+            NONE, SPLIT_2, SPLIT_3, SPLIT_4, SPLIT_6, SPLIT_9, MIRROR, KALEIDOSCOPE -> false
+            else -> true
+        }
 
     companion object {
         fun fromFolder(folder: String): GlEffectType {
@@ -123,7 +151,20 @@ enum class TransitionPreset(val durationMs: Long) {
     SLIDE_UP(500L),
     WIPE(600L),
     CIRCLE(700L),
-    SPIN(600L)
+    SPIN(600L),
+    BLUR(700L),
+    GLITCH(500L),
+    /** Fast and smeared, like a camera that swings round. */
+    WHIP_LEFT(400L),
+    WHIP_RIGHT(400L),
+    SLIDE_DOWN(500L),
+    TWIRL(600L),
+    PIXELS(700L),
+    CLOCK(800L),
+    DOORS(700L),
+    BURN(1000L),
+    HEART(800L),
+    GLOW(800L)
 }
 
 enum class TextStylePreset(val label: String) {
@@ -139,16 +180,20 @@ data class ColorAdjustments(
     val saturation: Float = 1f,     // 0.0f .. 2.0f
     val warmth: Float = 0f,         // -0.5f .. +0.5f
     val vignette: Float = 0f,       // 0.0f .. 0.8f
-    val sharpen: Float = 0f         // 0.0f .. 1.0f
+    val sharpen: Float = 0f,        // 0.0f .. 1.0f
+    val highlights: Float = 0f,     // -0.5f .. +0.5f
+    val shadows: Float = 0f,        // -0.5f .. +0.5f
+    /** Below 0 is greener, above 0 is pinker. */
+    val tint: Float = 0f,           // -0.5f .. +0.5f
+    /** Dark parts get lighter and softer, as in an old photo. */
+    val fade: Float = 0f            // 0.0f .. 1.0f
 ) {
-    val isDefault: Boolean
-        get() = brightness == 0f && contrast == 1f && saturation == 1f &&
-            warmth == 0f && vignette == 0f && sharpen == 0f
+    val isDefault: Boolean get() = this == ColorAdjustments()
 }
 
 data class TextOverlayItem(
     val id: String = UUID.randomUUID().toString(),
-    val text: String,
+    val text: String = "",
     val style: TextStylePreset = TextStylePreset.PILL,
     val colorHex: String = "#FFFFFF",
     val positionX: Float = 0.5f,    // 0.1f .. 0.9f fraction
@@ -156,12 +201,15 @@ data class TextOverlayItem(
     val scale: Float = 1.0f,        // 0.4f .. 4.0f
     val rotationDeg: Float = 0f,
     val startMs: Long = 0L,
-    val endMs: Long = 5000L
+    val endMs: Long = 5000L,
+    /** Font, edge, background and the rest. Without it [style] decides, as in older projects. */
+    val look: TextLook? = null,
+    val motion: Motion = Motion()
 )
 
 data class CaptionItem(
     val id: String = UUID.randomUUID().toString(),
-    val text: String,
+    val text: String = "",
     val style: TextStylePreset = TextStylePreset.SUBTITLE,
     val colorHex: String = "#FFFFFF",
     val startMs: Long = 0L,
@@ -170,19 +218,22 @@ data class CaptionItem(
 
 data class StickerOverlayItem(
     val id: String = UUID.randomUUID().toString(),
-    val glyph: String,
-    val label: String,
+    val glyph: String = "",
+    val label: String = "",
     val positionX: Float = 0.5f,
     val positionY: Float = 0.35f,
     val scale: Float = 1.0f,
     val rotationDeg: Float = 0f,
     val startMs: Long = 0L,
-    val endMs: Long = 5000L
+    val endMs: Long = 5000L,
+    /** Colour of a drawn shape. Emoji keep their own. */
+    val colorHex: String = "#FFFFFF",
+    val motion: Motion = Motion()
 )
 
 data class PipOverlayItem(
     val id: String = UUID.randomUUID().toString(),
-    val path: String,
+    val path: String = "",
     val displayName: String = "Overlay",
     val isVideo: Boolean = false,
     val positionX: Float = 0.76f,
@@ -197,26 +248,75 @@ data class PipOverlayItem(
     val trimStartMs: Long = 0L,
     val volume: Float = 1.0f,
     val width: Int = 0,
-    val height: Int = 0
+    val height: Int = 0,
+    val rotationDeg: Float = 0f,
+    val framing: Framing = Framing(),
+    val motion: Motion = Motion()
 )
 
-enum class SoundKind { MUSIC, VOICE }
+/** ORIGINAL is the sound taken out of a video. */
+enum class SoundKind { MUSIC, VOICE, EFFECT, ORIGINAL }
+
+/** Loudness at a moment, measured from the start of the sound on the timeline. It may lie outside the sound. */
+data class VolumePoint(val atMs: Long, val volume: Float)
 
 /** One sound on the timeline. Sounds may overlap; overlapping ones play together. */
 data class SoundItem(
     val id: String = UUID.randomUUID().toString(),
-    val kind: SoundKind,
-    val path: String,
-    val title: String,
-    val sourceDurationMs: Long,
+    val kind: SoundKind = SoundKind.MUSIC,
+    val path: String = "",
+    val title: String = "",
+    val sourceDurationMs: Long = 0L,
     val startMs: Long = 0L,
     val trimStartMs: Long = 0L,
     val trimEndMs: Long = sourceDurationMs,
     val volume: Float = 1.0f,
     val fadeInMs: Long = 0L,
-    val fadeOutMs: Long = 0L
+    val fadeOutMs: Long = 0L,
+    /**
+     * Speed of a sound that was taken out of a clip, as shares of [speedFromMs]..[speedToMs] of the
+     * source. It goes on unchanged outside. Empty means normal speed.
+     */
+    val speedPoints: List<SpeedPoint> = emptyList(),
+    val speedFromMs: Long = 0L,
+    val speedToMs: Long = 0L,
+    val keepPitch: Boolean = true,
+    val isMuted: Boolean = false,
+    /** Loudness over time that came with it. Smooth between points, unchanged before and after them. */
+    val envelope: List<VolumePoint> = emptyList()
 ) {
-    val lengthMs: Long get() = (trimEndMs - trimStartMs).coerceAtLeast(0L)
+    /** Speed over the whole source as (source milliseconds, speed), linear in 1/speed between points. */
+    val sourceSpeed: List<Pair<Double, Float>>
+        get() = speedPoints.map { speedFromMs + it.at.toDouble() * (speedToMs - speedFromMs) to it.speed }
+
+    /** Speed over the part that is heard, as [MediaClip.speedPoints]. */
+    val partSpeed: List<Pair<Float, Float>>
+        get() {
+            val span = (trimEndMs - trimStartMs).toDouble()
+            val all = sourceSpeed
+            if (all.isEmpty() || span <= 0) return listOf(0f to 1f, 1f to 1f)
+            fun speedAt(at: Double): Float {
+                val i = all.indexOfFirst { it.first >= at }
+                if (i < 0) return all.last().second
+                if (i == 0) return all.first().second
+                val (t0, v0) = all[i - 1]
+                val (t1, v1) = all[i]
+                val u = if (t1 > t0) ((at - t0) / (t1 - t0)).toFloat() else 1f
+                return 1f / (1f / v0 + (1f / v1 - 1f / v0) * u)
+            }
+            val inside = all.filter { it.first > trimStartMs && it.first < trimEndMs }
+                .map { ((it.first - trimStartMs) / span).toFloat() to it.second }
+            return listOf(0f to speedAt(trimStartMs.toDouble())) + inside + (1f to speedAt(trimEndMs.toDouble()))
+        }
+
+    val lengthMs: Long
+        get() {
+            val raw = (trimEndMs - trimStartMs).coerceAtLeast(0L)
+            if (speedPoints.isEmpty()) return raw
+            var slowness = 0.0
+            partSpeed.zipWithNext { (t0, v0), (t1, v1) -> slowness += (t1 - t0) * (1.0 / v0 + 1.0 / v1) / 2 }
+            return (raw * slowness).roundToLong()
+        }
     val endMs: Long get() = startMs + lengthMs
 }
 
@@ -233,9 +333,10 @@ data class VoiceoverTrack(
 
 data class MediaClip(
     val id: String = UUID.randomUUID().toString(),
-    val path: String,
-    val displayName: String,
-    val durationMs: Long,
+    // Every field has a default, because only then a field missing in an older project gets it.
+    val path: String = "",
+    val displayName: String = "",
+    val durationMs: Long = 0L,
     val trimStartMs: Long = 0L,
     val trimEndMs: Long = durationMs,
     val width: Int = 720,
@@ -257,15 +358,39 @@ data class MediaClip(
     val curveTo: Float = 1f,
     val curvePoints: List<SpeedPoint> = emptyList(),
     val fadeInMs: Long = 0L,
-    val fadeOutMs: Long = 0L
+    val fadeOutMs: Long = 0L,
+    val framing: Framing = Framing(),
+    /** Where the picture is while the clip has no [keyframes]. */
+    val place: Place = Place(),
+    val motion: Motion = Motion(),
+    /** Colours of this clip only. Without it the clip has those of the whole video. */
+    val look: ClipLook? = null,
+    /** True keeps voices natural when the speed changes. False makes them higher or lower, like a tape. */
+    val keepPitch: Boolean = true,
+    /** The file this clip played before it was turned around, to be able to go back. */
+    val reversedFrom: String? = null,
+    /** Where the turned part started in [reversedFrom], and how long that whole file is. */
+    val reversedAtMs: Long = 0L,
+    val reversedOfMs: Long = 0L
 ) {
-    /** Speed over the clip as (share of the source, speed), linear in 1/speed between points. */
+    /**
+     * Speed over the clip as (share of the source, speed), linear in 1/speed between points. A clip
+     * that would get shorter than [SpeedLimits.SHORTEST_CLIP_MS] plays only as fast as fits that.
+     */
     val speedPoints: List<Pair<Float, Float>>
         get() {
-            val flat = if (speed.isFinite() && speed > 0f && !isFreezeFrame) speed.coerceIn(0.25f, 4f) else 1f
-            if (isFreezeFrame || speedCurve == SpeedCurvePreset.NONE) return listOf(0f to flat, 1f to flat)
+            val points = wantedSpeedPoints
+            if (isFreezeFrame || sourceSpanMs * slowness(points) >= SpeedLimits.SHORTEST_CLIP_MS) return points
+            val most = sourceSpanMs.toFloat() / SpeedLimits.SHORTEST_CLIP_MS
+            return points.map { (at, speed) -> at to minOf(speed, most) }
+        }
+
+    private val wantedSpeedPoints: List<Pair<Float, Float>>
+        get() {
+            if (isFreezeFrame) return listOf(0f to 1f, 1f to 1f)
+            if (speedCurve == SpeedCurvePreset.NONE) return SpeedLimits.clip(speed).let { listOf(0f to it, 1f to it) }
             val points = if (speedCurve == SpeedCurvePreset.CUSTOM && curvePoints.size >= 2) {
-                curvePoints.map { it.at to it.speed }
+                curvePoints.map { it.at to SpeedLimits.point(it.speed) }
             } else speedCurve.points
             if (curveFrom <= 0f && curveTo >= 1f || curveTo <= curveFrom) return points
             fun speedAt(at: Float): Float {
@@ -279,6 +404,18 @@ data class MediaClip(
                 .map { (it.first - curveFrom) / (curveTo - curveFrom) to it.second }
             return listOf(0f to speedAt(curveFrom)) + inside + (1f to speedAt(curveTo))
         }
+
+    /** Average speed that was asked for, also while the clip is too short to reach it. */
+    val averageSpeed: Double get() = 1 / slowness(wantedSpeedPoints)
+
+    /** Length of the part of the file that plays. */
+    val sourceSpanMs: Long get() = if (isFreezeFrame) durationMs else (safeTrimEndMs - safeTrimStartMs).coerceAtLeast(100L)
+
+    private fun slowness(points: List<Pair<Float, Float>>): Double {
+        var sum = 0.0
+        points.zipWithNext { (t0, v0), (t1, v1) -> sum += (t1 - t0) * (1.0 / v0 + 1.0 / v1) / 2 }
+        return sum
+    }
 
     val displayWidth: Int
         get() = if (rotationDeg % 180 != 0) height else width
@@ -298,17 +435,17 @@ data class MediaClip(
     val effectiveDurationMs: Long
         get() {
             if (isFreezeFrame) return durationMs.coerceAtLeast(200L)
-            val raw = (safeTrimEndMs - safeTrimStartMs).coerceAtLeast(100L)
-            var slowness = 0.0
-            speedPoints.zipWithNext { (t0, v0), (t1, v1) -> slowness += (t1 - t0) * (1.0 / v0 + 1.0 / v1) / 2 }
-            return (raw * slowness).roundToLong().coerceAtLeast(100L)
+            return (sourceSpanMs * slowness(speedPoints)).roundToLong().coerceAtLeast(SpeedLimits.SHORTEST_CLIP_MS)
         }
 }
+
+enum class FilterGroup { BRIGHT, WARM, COOL, FILM, BOLD, OWN }
 
 data class FilterPreset(
     val id: String,
     val name: String,
     val folderName: String,
+    /** The colour table: a picture in the assets, or the full path of one the user added. */
     val lutAssetPath: String? = null,
     val defaultIntensity: Float = 1.0f,
     val contrast: Float = 1f,
@@ -316,8 +453,14 @@ data class FilterPreset(
     val brightness: Float = 0f,
     val tintRed: Float = 1f,
     val tintGreen: Float = 1f,
-    val tintBlue: Float = 1f
-)
+    val tintBlue: Float = 1f,
+    val group: FilterGroup? = null
+) {
+    companion object {
+        /** The id of "no filter". */
+        const val NONE = "original"
+    }
+}
 
 data class EffectPreset(
     val id: Int,
@@ -331,11 +474,14 @@ data class EffectPreset(
     val isUndoAction: Boolean = false
 )
 
+/** Every field has a default, so that [strength] is 1 in projects saved before it existed. */
 data class EffectSegment(
     val id: String = UUID.randomUUID().toString(),
-    val preset: EffectPreset,
-    val startMs: Long,
-    val endMs: Long
+    val preset: EffectPreset = EffectPreset(0, "", "", "", ""),
+    val startMs: Long = 0L,
+    val endMs: Long = 0L,
+    /** From 0 to 1. */
+    val strength: Float = 1f
 )
 
 data class MusicTrack(
@@ -352,6 +498,9 @@ data class MusicTrack(
         get() = (endMs - startMs).coerceAtLeast(500L)
 }
 
+/** How the picture is packed. HEVC looks better at the same size, but older phones and sites cannot play it. */
+enum class VideoCodec(val mime: String) { H264("video/avc"), HEVC("video/hevc") }
+
 data class ExportProfile(
     val resolution: VideoResolutionPreset = VideoResolutionPreset.HD_720P,
     val frameRate: Int = 30,
@@ -362,15 +511,9 @@ data class ExportProfile(
     val hardwareDecode: Boolean = true,
     val hardwareEncode: Boolean = true,
     val maxRecordDurationMs: Long = 30_000L,
-    val saveCopyToGallery: Boolean = true
-) {
-    fun estimateFileSizeBytes(totalDurationMs: Long): Long {
-        if (totalDurationMs <= 0L) return 0L
-        val totalSeconds = totalDurationMs / 1000.0
-        val totalBitsPerSecond = (videoBitRateKbps + audioBitRateKbps) * 1000.0
-        return ((totalBitsPerSecond * totalSeconds) / 8.0).toLong()
-    }
-}
+    val saveCopyToGallery: Boolean = true,
+    val videoCodec: VideoCodec = VideoCodec.H264
+)
 
 data class EditorSnapshot(
     val clips: List<MediaClip> = emptyList(),
@@ -396,6 +539,17 @@ data class EditorSnapshot(
     val sounds: List<SoundItem> = emptyList(),
     /** Music gets quieter while a voice recording plays. */
     val duckMusic: Boolean = true,
+    /** How loud the music still is under a voice, 0..1 of its own volume. */
+    val duckLevel: Float = 0.25f,
+    val voiceVolume: Float = 1.0f,
+    val effectVolume: Float = 1.0f,
+    val isVideoMuted: Boolean = false,
+    val isMusicMuted: Boolean = false,
+    val isVoiceMuted: Boolean = false,
+    val isEffectsMuted: Boolean = false,
+    /** How all captions look and where they are. */
+    val captionStyle: CaptionStyle = CaptionStyle(),
+    val cover: Cover? = null,
     /** 1 for projects that kept one music track in [selectedMusic]. See ProjectUpgrade. */
     val formatVersion: Int = 1
 ) {
@@ -409,7 +563,7 @@ data class EditorSnapshot(
 
 data class ProjectDraft(
     val id: String = UUID.randomUUID().toString(),
-    val title: String = "Untitled Edit",
+    val title: String = "",
     val updatedAtMs: Long = System.currentTimeMillis(),
     val snapshot: EditorSnapshot = EditorSnapshot()
 )
@@ -421,16 +575,3 @@ data class ExportedVideoItem(
     val lastModifiedMs: Long,
     val durationMs: Long
 )
-
-sealed interface ExportUiState {
-    data object Idle : ExportUiState
-    data class Exporting(val progress: Float, val statusMessage: String) : ExportUiState
-    data class Success(
-        val outputPath: String,
-        val fileSizeBytes: Long,
-        val durationMs: Long,
-        val savedToGallery: Boolean,
-        val warnings: List<String> = emptyList()
-    ) : ExportUiState
-    data class Error(val message: String, val recoverable: Boolean = true) : ExportUiState
-}

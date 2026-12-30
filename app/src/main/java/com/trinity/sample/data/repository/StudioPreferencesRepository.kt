@@ -11,6 +11,8 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.trinity.sample.data.model.ExportProfile
+import com.trinity.sample.data.model.Platform
+import com.trinity.sample.data.model.VideoCodec
 import com.trinity.sample.data.model.VideoResolutionPreset
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -28,6 +30,10 @@ class StudioPreferencesRepository(context: Context) {
         val HW_ENCODE = booleanPreferencesKey("hw_encode")
         val MAX_DURATION_MS = longPreferencesKey("max_duration_ms")
         val SAVE_GALLERY = booleanPreferencesKey("save_gallery")
+        val VIDEO_CODEC = stringPreferencesKey("video_codec")
+        val SAVE_PLACE = stringPreferencesKey("save_place")
+        val PREMIUM = booleanPreferencesKey("premium")
+        val ASKED_NOTIFICATIONS = booleanPreferencesKey("asked_notifications")
     }
 
     val exportProfileFlow: Flow<ExportProfile> = dataStore.data.map { prefs ->
@@ -44,8 +50,33 @@ class StudioPreferencesRepository(context: Context) {
             hardwareDecode = prefs[Keys.HW_DECODE] ?: true,
             hardwareEncode = prefs[Keys.HW_ENCODE] ?: true,
             maxRecordDurationMs = prefs[Keys.MAX_DURATION_MS] ?: 30_000L,
-            saveCopyToGallery = prefs[Keys.SAVE_GALLERY] ?: true
+            saveCopyToGallery = prefs[Keys.SAVE_GALLERY] ?: true,
+            videoCodec = VideoCodec.entries.find { it.name == prefs[Keys.VIDEO_CODEC] } ?: VideoCodec.H264
         )
+    }
+
+    /** Premium is a switch in the app for now. Nothing can be bought. */
+    val premiumFlow: Flow<Boolean> = dataStore.data.map { it[Keys.PREMIUM] ?: false }
+
+    suspend fun setPremium(isOn: Boolean) {
+        dataStore.edit { it[Keys.PREMIUM] = isOn }
+    }
+
+    /** Where the last video went. */
+    val placeFlow: Flow<Platform> = dataStore.data.map { prefs -> Platform.entries.find { it.name == prefs[Keys.SAVE_PLACE] } ?: Platform.GALLERY }
+
+    suspend fun setPlace(place: Platform) {
+        dataStore.edit { it[Keys.SAVE_PLACE] = place.name }
+    }
+
+    /** True the first time only, because the user is asked about notifications once. */
+    suspend fun mayAskForNotifications(): Boolean {
+        var isFirst = false
+        dataStore.edit {
+            isFirst = it[Keys.ASKED_NOTIFICATIONS] != true
+            it[Keys.ASKED_NOTIFICATIONS] = true
+        }
+        return isFirst
     }
 
     suspend fun updateProfile(profile: ExportProfile) {
@@ -59,6 +90,7 @@ class StudioPreferencesRepository(context: Context) {
             prefs[Keys.HW_ENCODE] = profile.hardwareEncode
             prefs[Keys.MAX_DURATION_MS] = profile.maxRecordDurationMs
             prefs[Keys.SAVE_GALLERY] = profile.saveCopyToGallery
+            prefs[Keys.VIDEO_CODEC] = profile.videoCodec.name
         }
     }
 

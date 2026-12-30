@@ -4,52 +4,50 @@ import android.app.Application
 import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.trinity.sample.R
 import com.trinity.sample.TrinityApp
 import com.trinity.sample.data.model.AspectRatioPreset
 import com.trinity.sample.data.model.CanvasConfig
 import com.trinity.sample.data.model.CanvasScaleMode
-import com.trinity.sample.data.model.CaptionItem
-import com.trinity.sample.data.model.ColorAdjustments
 import com.trinity.sample.data.model.CountdownOption
 import com.trinity.sample.data.model.EditorSnapshot
 import com.trinity.sample.data.model.EffectPreset
 import com.trinity.sample.data.model.EffectSegment
 import com.trinity.sample.data.model.ExportProfile
-import com.trinity.sample.data.model.ExportUiState
 import com.trinity.sample.data.model.ExportedVideoItem
 import com.trinity.sample.data.model.FilterPreset
 import com.trinity.sample.data.model.FlashOption
-import com.trinity.sample.data.model.KeyframeItem
 import com.trinity.sample.data.model.MediaClip
-import com.trinity.sample.data.model.MusicTrack
 import com.trinity.sample.data.model.PipOverlayItem
+import com.trinity.sample.data.model.Place
 import com.trinity.sample.data.model.ProjectDraft
 import com.trinity.sample.data.model.RecordSpeed
 import com.trinity.sample.data.model.SoundItem
 import com.trinity.sample.data.model.SoundKind
 import com.trinity.sample.data.model.SpeedCurvePreset
+import com.trinity.sample.data.model.SpeedLimits
 import com.trinity.sample.data.model.SpeedPoint
 import com.trinity.sample.data.model.StickerOverlayItem
-import com.trinity.sample.data.model.TextOverlayItem
-import com.trinity.sample.data.model.TextStylePreset
 import com.trinity.sample.data.model.TransitionPreset
 import com.trinity.sample.data.repository.FreezeFrameHelper
 import com.trinity.sample.data.repository.MediaUtils
-import com.trinity.sample.data.repository.VoiceoverRecorder
 import com.trinity.sample.domain.engine.ClipTimeMap
 import com.trinity.sample.domain.engine.EditHistory
+import com.trinity.sample.domain.engine.InterpolationEngine
 import com.trinity.sample.domain.engine.ItemKind
 import com.trinity.sample.domain.engine.ItemRef
 import com.trinity.sample.domain.engine.Joins
+import com.trinity.sample.domain.engine.MixLimits
+import com.trinity.sample.domain.engine.OwnMoves
+import com.trinity.sample.domain.engine.RecycleBin
 import com.trinity.sample.domain.engine.TimelineEditor
+import com.trinity.sample.domain.engine.withoutEmptyWords
 import com.trinity.sample.engine.ProjectPlayer
-import com.trinity.sample.engine.Waveform
+import com.trinity.sample.engine.SaveState
 import java.util.UUID
-import kotlin.math.abs
 import kotlin.math.roundToLong
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,38 +69,42 @@ data class StudioUiState(
     val selection: ItemRef? = null,
     val filters: List<FilterPreset> = emptyList(),
     val effects: List<EffectPreset> = emptyList(),
-    val isRecordingVoiceover: Boolean = false,
-    val musicLibrary: List<MusicTrack> = emptyList(),
     val recordSpeed: RecordSpeed = RecordSpeed.NORMAL,
     val countdownOption: CountdownOption = CountdownOption.OFF,
     val showGridGuide: Boolean = false,
     val isMuted: Boolean = false,
+    /** The microphone while a song plays along. It is off at first, or the song would be heard twice. */
+    val isMicOnWithSong: Boolean = false,
+    /** Recorded clips that are not in the project yet. Until then its length and the place in the song are not known. */
+    val recordingsOnTheWay: Int = 0,
     val useFrontCamera: Boolean = false,
     val flashOption: FlashOption = FlashOption.OFF,
-    val zoomFraction: Float = 0f,
     val exposureFraction: Float = 0.5f,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val drafts: List<ProjectDraft> = emptyList(),
     val recentExports: List<ExportedVideoItem> = emptyList(),
     val exportProfile: ExportProfile = ExportProfile(),
-    val exportState: ExportUiState = ExportUiState.Idle,
+    /** The one running or last save, of this project or another. */
+    val save: SaveState? = null,
+    val saveChoice: SaveChoice = SaveChoice(),
+    val isPremium: Boolean = false,
     val isImporting: Boolean = false,
-    val statusToast: String? = null
+    val statusToast: String? = null,
+    /** Filters and colours change only the clip on screen, not the whole video. */
+    val isLookForClip: Boolean = false,
+    /** From 0 to 1 while a clip is being turned around. */
+    val reverseProgress: Float? = null
 ) {
     val clips: List<MediaClip> get() = project.clips
     val canvasConfig: CanvasConfig get() = project.canvasConfig
-    val adjustments: ColorAdjustments get() = project.adjustments
     val appliedEffects: List<EffectSegment> get() = project.appliedEffects
     val selectedFilterId: String get() = project.selectedFilterId
     val filterIntensity: Float get() = project.filterIntensity
     val totalDurationMs: Long get() = project.totalDurationMs
-    val selectedFilter: FilterPreset? get() = filters.find { it.id == selectedFilterId } ?: filters.firstOrNull()
 
-    /** The library track of the first song in the project. */
-    val selectedMusic: MusicTrack?
-        get() = project.sounds.firstOrNull { it.kind == SoundKind.MUSIC }
-            ?.let { sound -> musicLibrary.find { it.path == sound.path } }
+    /** The first song in the project. */
+    val selectedMusic: SoundItem? get() = project.sounds.firstOrNull { it.kind == SoundKind.MUSIC }
 
     companion object {
         fun newProject(aspectRatio: AspectRatioPreset = AspectRatioPreset.PORTRAIT_9_16) = EditorSnapshot(
@@ -113,39 +115,58 @@ data class StudioUiState(
     }
 }
 
-class StudioViewModel(application: Application) : AndroidViewModel(application) {
-    private val container = (application as TrinityApp).container
+/** [kept] outlives the app when Android closes it in the background. */
+class StudioViewModel(application: Application, private val kept: SavedStateHandle = SavedStateHandle()) : AndroidViewModel(application) {
+    internal val container = (application as TrinityApp).container
     private val catalogRepo = container.assetCatalogRepository
-    private val prefsRepo = container.preferencesRepository
+    internal val prefsRepo = container.preferencesRepository
     private val draftRepo = container.draftRepository
-    private val voiceoverRecorder = VoiceoverRecorder(application)
 
     private val history = EditHistory<EditorSnapshot>()
-    private val _uiState = MutableStateFlow(StudioUiState())
+    internal val _uiState = MutableStateFlow(StudioUiState())
     val uiState: StateFlow<StudioUiState> = _uiState.asStateFlow()
 
+    internal var reverseJob: Job? = null
+    /** The next song is chosen for recording: it goes under the whole video, in place of the one before. */
+    internal var isSongForCamera = false
     val player = ProjectPlayer(application, container.pcmCache)
-    private val playheadMs: Long get() = player.positionMs.value
+    val voice = VoiceSession(
+        application, player, viewModelScope, { _uiState.value.totalDurationMs }, { addVoice(it) },
+        { say(R.string.message_microphone_unavailable) }, { say(R.string.message_voice_failed) }
+    )
+    internal val playheadMs: Long get() = player.positionMs.value
 
-    private var exportJob: Job? = null
+    /** Deleted projects and videos, until they can no longer be brought back. */
+    internal val bin = RecycleBin(container.scope) { item ->
+        if (item.isVideo) draftRepo.deleteExport(item.key) else draftRepo.deleteDraft(item.key)
+        _uiState.update { state ->
+            state.copy(drafts = state.drafts.filterNot { it.id == item.key }, recentExports = state.recentExports.filterNot { it.path == item.key })
+        }
+    }
     private var dragBase: EditorSnapshot? = null
 
     private data class Saved(val id: String, val title: String, val project: EditorSnapshot)
 
     private val saveLock = Mutex()
-    private var lastSaved: Saved? = null
+    /** The projects as they are on the phone. Only used with [saveLock]. */
+    private val onPhone = HashMap<String, Saved>()
+
+    /** Android can close the app in the background and later open the editor again. Its project is then read from the phone. */
+    private val reopening = viewModelScope.launch {
+        val wanted = kept.get<String>(OPEN_PROJECT)
+        val fresh = _uiState.value.activeDraftId
+        if (wanted != null) {
+            val lost = readDrafts().find { it.id == wanted }
+            if (lost != null && _uiState.value.activeDraftId == fresh && _uiState.value.clips.isEmpty()) open(lost)
+        }
+        viewModelScope.launch { _uiState.map { it.activeDraftId }.distinctUntilChanged().collect { kept[OPEN_PROJECT] = it } }
+    }
 
     init {
-        // A recording ends with the video, or when the video is paused. Not immediate, so that a
-        // jump, which pauses and plays again at once, does not count.
-        viewModelScope.launch(Dispatchers.Main) {
-            player.isPlaying.collect { if (!it && voiceoverRecorder.isRecording) stopVoiceoverRecording() }
-        }
         viewModelScope.launch {
             val filters = catalogRepo.loadFilters()
-            val effects = catalogRepo.loadEffects()
-            val bundledMusic = catalogRepo.ensureBundledMusicTrack()
-            _uiState.update { it.copy(filters = filters, effects = effects, musicLibrary = it.musicLibrary + bundledMusic) }
+            val effects = catalogRepo.effects()
+            _uiState.update { it.copy(filters = filters, effects = effects) }
         }
         viewModelScope.launch {
             prefsRepo.exportProfileFlow.collect { profile -> _uiState.update { it.copy(exportProfile = profile) } }
@@ -154,6 +175,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.map { it.project to it.filters }.distinctUntilChanged()
                 .collect { (project, filters) -> player.setProject(project, filters) }
         }
+        watchSaving()
         viewModelScope.launch { autosave() }
         viewModelScope.launch { MediaUtils.deleteUnusedMedia(application) }
         refreshLibrary()
@@ -161,31 +183,47 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun refreshLibrary() {
         viewModelScope.launch {
-            val drafts = draftRepo.listDrafts()
+            readDrafts()
+            // Every saved video has to be opened for this, which the projects do not wait for.
             val exports = draftRepo.listExports()
-            _uiState.update { it.copy(drafts = drafts, recentExports = exports) }
+            _uiState.update { it.copy(recentExports = exports) }
         }
+    }
+
+    private suspend fun readDrafts(): List<ProjectDraft> = saveLock.withLock {
+        val read = draftRepo.listDrafts()
+        onPhone.clear()
+        read.forEach { onPhone[it.id] = Saved(it.id, it.title, it.snapshot) }
+        _uiState.update { state ->
+            // What was changed since then is still on its way to the phone.
+            val newer = state.drafts.associateBy { it.id }
+            val known = read.map { draft -> newer[draft.id]?.takeIf { it.updatedAtMs > draft.updatedAtMs } ?: draft }
+            state.copy(drafts = (known + state.drafts.filterNot { it.id in onPhone }).sortedByDescending { it.updatedAtMs })
+        }
+        read
     }
 
     fun clearToast() = _uiState.update { it.copy(statusToast = null) }
     fun showToast(message: String) = _uiState.update { it.copy(statusToast = message) }
-    private fun say(@StringRes text: Int, vararg values: Any) = showToast(getApplication<Application>().getString(text, *values))
+    internal fun say(@StringRes text: Int, vararg values: Any) = showToast(getApplication<Application>().getString(text, *values))
 
     // --- Changing the project. Every change goes through one of these, so it can be undone. ---
 
     /** One change, one undo step. Returns false if nothing changed. */
-    private fun edit(change: (EditorSnapshot) -> EditorSnapshot): Boolean {
+    internal fun edit(change: (EditorSnapshot) -> EditorSnapshot): Boolean {
         endGesture()
         val before = _uiState.value.project
         val after = change(before)
         if (after == before) return false
-        history.record(before)
+        // Something that was on its way, such as a recorded clip, can come while a finger drags. The drag goes on from there.
+        history.record(dragBase ?: before)
+        dragBase = dragBase?.let(change)
         setProject(after)
         return true
     }
 
     /** Many small changes while a finger is down. They become one undo step per [key]. */
-    private fun gesture(key: String, change: (EditorSnapshot) -> EditorSnapshot) {
+    internal fun gesture(key: String, change: (EditorSnapshot) -> EditorSnapshot) {
         val before = _uiState.value.project
         val after = change(before)
         if (after == before) return
@@ -194,7 +232,14 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /** Call when the finger leaves a slider or a dragged item. */
-    fun endGesture() = history.endGesture()
+    fun endGesture() {
+        if (history.endGesture(_uiState.value.project)) showHistory()
+    }
+
+    /** The same, but only if the changes with this [key] are still going on. */
+    internal fun endGesture(key: String) {
+        if (history.startOf(key) != null) endGesture()
+    }
 
     /** During a timeline drag every step is worked out from the project as it was at the start. */
     fun startDrag() {
@@ -216,7 +261,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun setProject(project: EditorSnapshot) {
+    internal fun setProject(project: EditorSnapshot) {
         _uiState.update { state ->
             val selection = state.selection?.takeIf { TimelineEditor.span(project, it) != null }
             state.copy(project = project, selection = selection, canUndo = history.canUndo, canRedo = history.canRedo)
@@ -227,12 +272,21 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun undo() {
         if (dragBase != null) return
-        history.undo(_uiState.value.project)?.let(::setProject)
+        val clean = _uiState.value.project.withoutEmptyWords()
+        // Something new without words is not a step of its own: taking it away is all there is to undo.
+        if (clean != _uiState.value.project && history.endGesture(clean)) setProject(clean) else step(history::undo)
     }
 
     fun redo() {
-        if (dragBase != null) return
-        history.redo(_uiState.value.project)?.let(::setProject)
+        if (dragBase == null) step(history::redo)
+    }
+
+    /** Goes to the next state that looks different. Words that were still empty at the time do not come back. */
+    private fun step(move: (EditorSnapshot) -> EditorSnapshot?) {
+        val shown = _uiState.value.project
+        var now = shown.withoutEmptyWords()
+        do now = move(now)?.withoutEmptyWords() ?: break while (now == shown)
+        setProject(now)
     }
 
     // --- Timeline ---
@@ -264,10 +318,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         edit { p -> TimelineEditor.reorder(p, id, p.clips.indexOfFirst { it.id == id } + by) }
     }
 
-    private fun clipAt(project: EditorSnapshot, atMs: Long): ItemRef? = TimelineEditor.clipAt(project, atMs)?.let { ItemRef(ItemKind.CLIP, it.id) }
+    internal fun clipAt(project: EditorSnapshot, atMs: Long): ItemRef? = TimelineEditor.clipAt(project, atMs)?.let { ItemRef(ItemKind.CLIP, it.id) }
 
     /** Start and end for a new item at the playhead, inside the video. */
-    private fun roomAtPlayhead(lengthMs: Long): Pair<Long, Long> {
+    internal fun roomAtPlayhead(lengthMs: Long): Pair<Long, Long> {
         val end = _uiState.value.totalDurationMs.coerceAtLeast(3000L)
         // Near the end it starts earlier, so that it is long enough to see and to grab.
         val start = playheadMs.coerceIn(0L, (end - minOf(lengthMs, 2000L)).coerceAtLeast(0L))
@@ -279,7 +333,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun toggleGridGuide() = _uiState.update { it.copy(showGridGuide = !it.showGridGuide) }
     fun toggleMute() = _uiState.update { it.copy(isMuted = !it.isMuted) }
     fun setRecordSpeed(speed: RecordSpeed) = _uiState.update { it.copy(recordSpeed = speed) }
-    fun setZoomFraction(fraction: Float) = _uiState.update { it.copy(zoomFraction = fraction.coerceIn(0f, 1f)) }
     fun setExposureFraction(fraction: Float) = _uiState.update { it.copy(exposureFraction = fraction.coerceIn(0f, 1f)) }
 
     fun cycleFlash() = _uiState.update { state ->
@@ -294,37 +347,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     // --- Clips ---
 
-    fun addRecordedClip(path: String) {
-        viewModelScope.launch {
-            val speed = _uiState.value.recordSpeed.multiplier
-            val name = getApplication<Application>().getString(R.string.clip_name, _uiState.value.clips.size + 1)
-            val clip = MediaUtils.inspectVideoFile(path, name, isFromCamera = true, speed = speed)
-            if (clip == null) say(R.string.message_clip_unreadable) else addClip(clip)
-        }
-    }
+    internal fun addClip(clip: MediaClip) = edit { it.copy(clips = it.clips + clip, selectedClipIndex = it.clips.size) }
 
-    private fun addClip(clip: MediaClip) = edit { it.copy(clips = it.clips + clip, selectedClipIndex = it.clips.size) }
-
-    /** Adds a video at the end, or in place of the clip with [replaceId]. */
-    fun importVideoUri(uri: Uri, replaceId: String? = null, onComplete: ((Boolean) -> Unit)? = null) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isImporting = true) }
-            val clip = MediaUtils.copyPickedVideo(getApplication(), uri)
-            _uiState.update { it.copy(isImporting = false) }
-            when {
-                clip == null -> say(R.string.message_video_import_failed)
-                replaceId != null -> edit { p -> p.copy(clips = p.clips.map {
-                    if (it.id == replaceId) clip.copy(transitionAfter = it.transitionAfter, transitionMs = it.transitionMs) else it
-                }) }
-                else -> addClip(clip)
-            }
-            onComplete?.invoke(clip != null)
-        }
-    }
-
-    fun deleteLastRecordedClip() {
-        _uiState.value.clips.lastOrNull()?.let { delete(ItemRef(ItemKind.CLIP, it.id)) }
-    }
+    fun importVideoUri(uri: Uri, onComplete: ((Boolean) -> Unit)? = null) = importMedia(listOf(uri), onComplete)
 
     fun insertFreezeFrame() {
         val project = _uiState.value.project
@@ -332,36 +357,53 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val ref = clipAt(project, at) ?: return
         val start = TimelineEditor.span(project, ref)?.startMs ?: return
         val clip = project.clips.first { it.id == ref.id }
+        val projectId = _uiState.value.activeDraftId
         val sourceMs = clip.safeTrimStartMs + ClipTimeMap.of(clip).toSourceMs((at - start).toDouble()).roundToLong()
         viewModelScope.launch {
-            val still = FreezeFrameHelper.createFreezeFrameClip(getApplication(), clip, sourceMs, 2000L)
+            // The still is cut, placed and coloured like the picture that stopped.
+            val still = FreezeFrameHelper.createFreezeFrameClip(getApplication(), clip, sourceMs, 2000L)?.let {
+                val pose = InterpolationEngine.poseOf(clip, at - start)
+                it.copy(
+                    framing = clip.framing, look = clip.look, keyframes = emptyList(),
+                    place = Place(pose.scale, pose.offsetX, pose.offsetY, pose.rotationDeg, pose.opacity)
+                )
+            }
             if (still == null) {
                 say(R.string.message_freeze_failed)
                 return@launch
             }
-            edit { p ->
+            if (!isOpen(projectId)) return@launch
+            val isPlaced = edit { p ->
+                // Undo can have taken the clip away in the meantime.
+                if (p.clips.none { it.id == ref.id }) return@edit p
                 // The still goes exactly where the picture stopped, so the clip is cut there.
                 val cut = TimelineEditor.split(p, ref, at)
                 val index = cut.clips.indexOfFirst { it.id == ref.id }
                 val isAtStart = cut === p && at - start < TimelineEditor.MIN_ITEM_MS
                 cut.copy(clips = cut.clips.toMutableList().apply { add(if (isAtStart) index else index + 1, still) })
             }
-            select(ItemRef(ItemKind.CLIP, still.id))
+            if (isPlaced) select(ItemRef(ItemKind.CLIP, still.id))
         }
     }
 
-    private fun editClip(id: String, change: (MediaClip) -> MediaClip): Boolean =
+    internal fun editClip(id: String, change: (MediaClip) -> MediaClip): Boolean =
         edit { p -> p.copy(clips = p.clips.map { if (it.id == id) change(it) else it }) }
 
-    private fun gestureOnClip(key: String, id: String, change: (MediaClip) -> MediaClip) =
+    internal fun gestureOnClip(key: String, id: String, change: (MediaClip) -> MediaClip) =
         gesture(key) { p -> p.copy(clips = p.clips.map { if (it.id == id) change(it) else it }) }
 
-    fun setClipSpeed(id: String, speed: Float) = gestureOnClip("speed:$id", id) {
-        it.copy(speed = speed.coerceIn(0.25f, 4.0f), speedCurve = SpeedCurvePreset.NONE, curveFrom = 0f, curveTo = 1f)
+    fun setClipSpeed(id: String, speed: Float) = pace("speed:$id", id) {
+        it.copy(speed = SpeedLimits.clip(speed), speedCurve = SpeedCurvePreset.NONE, curveFrom = 0f, curveTo = 1f)
     }
 
     fun setClipSpeedCurve(id: String, curve: SpeedCurvePreset) {
-        editClip(id) { it.copy(speedCurve = curve, curveFrom = 0f, curveTo = 1f) }
+        editClip(id) { OwnMoves.follow(it, it.copy(speedCurve = curve, curveFrom = 0f, curveTo = 1f)) }
+    }
+
+    /** Changes the speed while a finger is down. The movement is always worked out from how it was before, so that it loses nothing on the way. */
+    private fun pace(key: String, id: String, change: (MediaClip) -> MediaClip) {
+        val start = history.startOf(key)?.clips?.find { it.id == id }
+        gestureOnClip(key, id) { OwnMoves.follow(start ?: it, change(it)) }
     }
 
     // --- Transitions. Each belongs to the clip before it. ---
@@ -392,12 +434,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /** The user's own curve. The points cover what this clip shows, also when it is part of a split one. */
-    fun setClipCurvePoints(id: String, points: List<SpeedPoint>) = gestureOnClip("curve:$id", id) {
+    fun setClipCurvePoints(id: String, points: List<SpeedPoint>) = pace("curve:$id", id) {
         it.copy(speedCurve = SpeedCurvePreset.CUSTOM, curvePoints = points, curveFrom = 0f, curveTo = 1f)
     }
 
     fun setClipVolume(id: String, volume: Float) = gestureOnClip("volume:$id", id) {
-        it.copy(volume = volume.coerceIn(0f, 2f), isMuted = false)
+        it.copy(volume = volume.coerceIn(0f, MixLimits.ITEM), isMuted = false)
     }
 
     fun setClipFades(id: String, fadeInMs: Long, fadeOutMs: Long) = gestureOnClip("fade:$id", id) {
@@ -406,25 +448,14 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun resetClipSound(id: String) = editClip(id) { it.copy(volume = 1f, isMuted = false, fadeInMs = 0L, fadeOutMs = 0L) }
 
-    fun setDuckMusic(on: Boolean) = edit { it.copy(duckMusic = on) }
-
     fun toggleClipMuted(id: String) {
         editClip(id) { it.copy(isMuted = !it.isMuted) }
     }
 
     fun addOrUpdateKeyframe(clipId: String, atMs: Long, scale: Float, offsetX: Float, offsetY: Float, rotationDeg: Float, opacity: Float) =
         gestureOnClip("pin:$clipId", clipId) { clip ->
-            val near = clip.keyframes.find { abs(it.timeOffsetMs - atMs) < 120L }
-            val pin = KeyframeItem(
-                id = near?.id ?: UUID.randomUUID().toString(),
-                timeOffsetMs = near?.timeOffsetMs ?: atMs.coerceIn(0L, clip.effectiveDurationMs),
-                scale = scale.coerceIn(0.5f, 2.5f),
-                offsetX = offsetX.coerceIn(-0.5f, 0.5f),
-                offsetY = offsetY.coerceIn(-0.5f, 0.5f),
-                rotationDeg = rotationDeg.coerceIn(-180f, 180f),
-                opacity = opacity.coerceIn(0f, 1f)
-            )
-            clip.copy(keyframes = (clip.keyframes.filterNot { it.id == pin.id } + pin).sortedBy { it.timeOffsetMs })
+            // The loudness of that moment stays.
+            OwnMoves.set(clip, atMs, InterpolationEngine.poseOf(clip, atMs).copy(scale = scale, offsetX = offsetX, offsetY = offsetY, rotationDeg = rotationDeg, opacity = opacity))
         }
 
     fun removeKeyframe(clipId: String, keyframeId: String) {
@@ -433,7 +464,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     // --- Shape and colour ---
 
-    private fun editCanvas(change: (CanvasConfig) -> CanvasConfig) = edit { p ->
+    internal fun editCanvas(change: (CanvasConfig) -> CanvasConfig) = edit { p ->
         change(p.canvasConfig).let { p.copy(canvasConfig = it, aspectRatio = it.aspectRatio) }
     }
 
@@ -449,93 +480,51 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         it.copy(canvasConfig = it.canvasConfig.copy(blurIntensity = intensity.coerceIn(0.1f, 1f)))
     }
 
-    fun setCanvasBackground(topHex: String, bottomHex: String? = null) {
-        editCanvas {
-            it.copy(
-                backgroundColorHex = topHex,
-                gradientEndHex = bottomHex,
-                scaleMode = if (it.scaleMode == CanvasScaleMode.FILL) CanvasScaleMode.FIT else it.scaleMode
-            )
-        }
-    }
-
-    fun selectFilter(filterId: String) {
-        val preset = _uiState.value.filters.find { it.id == filterId }
-        if (filterId == _uiState.value.selectedFilterId) return
-        edit { it.copy(selectedFilterId = filterId, filterIntensity = preset?.defaultIntensity ?: 1.0f) }
-    }
-
-    fun setFilterIntensity(intensity: Float) = gesture("filter") { it.copy(filterIntensity = intensity.coerceIn(0f, 1f)) }
-
-    fun updateAdjustments(transform: (ColorAdjustments) -> ColorAdjustments) =
-        gesture("adjust") { it.copy(adjustments = transform(it.adjustments)) }
-
-    fun resetAdjustments() {
-        edit { it.copy(adjustments = ColorAdjustments()) }
-    }
-
     // --- Effects, titles, captions, stickers and overlays ---
-
-    fun applyEffect(preset: EffectPreset) {
-        val (start, end) = roomAtPlayhead(2200L)
-        val item = EffectSegment(preset = preset, startMs = start, endMs = end)
-        edit { it.copy(appliedEffects = it.appliedEffects + item) }
-    }
-
-    fun removeLastEffect() {
-        edit { it.copy(appliedEffects = it.appliedEffects.dropLast(1)) }
-    }
 
     fun clearEffects() {
         edit { it.copy(appliedEffects = emptyList()) }
     }
 
-    fun addTextOverlay(text: String, style: TextStylePreset, colorHex: String) {
-        val clean = text.trim()
-        if (clean.isEmpty()) return
-        val (start, end) = roomAtPlayhead(4000L)
-        val item = TextOverlayItem(text = clean, style = style, colorHex = colorHex, startMs = start, endMs = end)
-        edit { it.copy(textOverlays = it.textOverlays + item) }
-        select(ItemRef(ItemKind.TEXT, item.id))
-    }
-
-    fun addCaption(text: String) {
-        val clean = text.trim()
-        if (clean.isEmpty()) return
-        val (start, end) = roomAtPlayhead(2800L)
-        val item = CaptionItem(text = clean, startMs = start, endMs = end)
-        edit { p -> p.copy(captions = (p.captions + item).sortedBy { it.startMs }) }
-    }
-
-    fun addSticker(glyph: String, label: String) {
+    fun addSticker(glyph: String, label: String, colorHex: String = "#FFFFFF") {
         val (start, end) = roomAtPlayhead(3500L)
-        val item = StickerOverlayItem(glyph = glyph, label = label, startMs = start, endMs = end)
+        val item = StickerOverlayItem(glyph = glyph, label = label, colorHex = colorHex, startMs = start, endMs = end)
         edit { it.copy(stickers = it.stickers + item) }
         select(ItemRef(ItemKind.STICKER, item.id))
     }
 
     fun importPipMedia(uri: Uri) {
+        _uiState.update { it.copy(isImporting = true) }
         viewModelScope.launch {
+            projectReady()
+            val projectId = _uiState.value.activeDraftId
             val app = getApplication<Application>()
             val isVideo = app.contentResolver.getType(uri).orEmpty().startsWith("video/")
             val (start, end) = roomAtPlayhead(4500L)
+            var problem: Int? = null
             val item = if (isVideo) {
-                MediaUtils.copyPickedVideo(app, uri)?.let {
+                MediaUtils.copyPickedVideo(app, uri) { problem = it }?.let {
                     PipOverlayItem(
                         path = it.path, displayName = it.displayName, isVideo = true, startMs = start,
                         endMs = minOf(start + it.durationMs, maxOf(end, _uiState.value.totalDurationMs)),
-                        sourceDurationMs = it.durationMs, width = it.displayWidth, height = it.displayHeight
+                        sourceDurationMs = it.durationMs, width = it.displayWidth, height = it.displayHeight, volume = if (it.isMuted) 0f else 1f
                     )
                 }
             } else {
-                MediaUtils.copyPickedImage(app, uri)?.let {
-                    PipOverlayItem(path = it.absolutePath, displayName = app.getString(R.string.picture_name), startMs = start, endMs = end)
+                MediaUtils.copyPickedPhoto(app, uri)?.let {
+                    PipOverlayItem(
+                        path = it.path, displayName = app.getString(R.string.picture_name), startMs = start, endMs = end,
+                        width = it.width, height = it.height
+                    )
                 }
             }
+            _uiState.update { it.copy(isImporting = false) }
             if (item == null) {
-                say(R.string.message_overlay_import_failed)
+                say(problem ?: R.string.message_overlay_import_failed)
                 return@launch
             }
+            problem?.let { say(it) }
+            if (!isOpen(projectId)) return@launch
             edit { it.copy(pipOverlays = it.pipOverlays + item) }
             select(ItemRef(ItemKind.VIDEO_OVERLAY, item.id))
         }
@@ -545,144 +534,22 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         p.copy(pipOverlays = p.pipOverlays.map { if (it.id == id) transform(it) else it })
     }
 
-    /** Moves an item on the picture by a share of its width and height. */
-    fun moveOnPicture(item: ItemRef, dx: Float, dy: Float) = gesture("move:${item.id}") { p ->
-        fun x(value: Float) = (value + dx).coerceIn(0.02f, 0.98f)
-        fun y(value: Float) = (value + dy).coerceIn(0.02f, 0.98f)
-        when (item.kind) {
-            ItemKind.TEXT -> p.copy(textOverlays = p.textOverlays.map {
-                if (it.id == item.id) it.copy(positionX = x(it.positionX), positionY = y(it.positionY)) else it
-            })
-            ItemKind.STICKER -> p.copy(stickers = p.stickers.map {
-                if (it.id == item.id) it.copy(positionX = x(it.positionX), positionY = y(it.positionY)) else it
-            })
-            ItemKind.VIDEO_OVERLAY -> p.copy(pipOverlays = p.pipOverlays.map {
-                if (it.id == item.id) it.copy(positionX = x(it.positionX), positionY = y(it.positionY)) else it
-            })
-            else -> p
-        }
-    }
-
-    /** Resizes and turns a title, a sticker or an overlay. Overlays cannot turn yet. */
-    fun transformOnPicture(item: ItemRef, scale: Float, rotationDeg: Float) = gesture("transform:${item.id}") { p ->
-        val size = scale.coerceIn(0.4f, 4f)
-        when (item.kind) {
-            ItemKind.TEXT -> p.copy(textOverlays = p.textOverlays.map {
-                if (it.id == item.id) it.copy(scale = size, rotationDeg = rotationDeg) else it
-            })
-            ItemKind.STICKER -> p.copy(stickers = p.stickers.map {
-                if (it.id == item.id) it.copy(scale = size, rotationDeg = rotationDeg) else it
-            })
-            ItemKind.VIDEO_OVERLAY -> p.copy(pipOverlays = p.pipOverlays.map {
-                if (it.id == item.id) it.copy(scale = scale.coerceIn(0.1f, 1f)) else it
-            })
-            else -> p
-        }
-    }
-
     // --- Sound ---
-
-    /** Adds the picked file to the library and to the project, and then calls [onAdded]. */
-    fun importAudioUri(uri: Uri, onAdded: () -> Unit = {}) {
-        viewModelScope.launch {
-            val track = MediaUtils.copyPickedAudio(getApplication(), uri)
-            if (track == null) {
-                say(R.string.message_sound_import_failed)
-                return@launch
-            }
-            _uiState.update { it.copy(musicLibrary = it.musicLibrary + track) }
-            addMusic(track)
-            onAdded()
-        }
-    }
-
-    /** Adds a song at the playhead, no longer than the rest of the video. */
-    fun addMusic(track: MusicTrack, fromMs: Long = track.startMs, toMs: Long = track.endMs) {
-        val total = _uiState.value.totalDurationMs
-        val start = playheadMs.takeIf { it < total - TimelineEditor.MIN_ITEM_MS } ?: 0L
-        val room = if (total > 0) total - start else Long.MAX_VALUE
-        val from = fromMs.coerceIn(0L, (track.durationMs - 500L).coerceAtLeast(0L))
-        val to = toMs.coerceIn(minOf(from + 500L, track.durationMs), track.durationMs)
-        val item = SoundItem(
-            kind = SoundKind.MUSIC, path = track.path, title = track.title, sourceDurationMs = track.durationMs,
-            startMs = start, trimStartMs = from, trimEndMs = minOf(to, from + minOf(room, track.durationMs)), fadeOutMs = 1000L
-        )
-        edit { it.copy(sounds = it.sounds + item) }
-        select(ItemRef(ItemKind.SOUND, item.id))
-        say(R.string.message_sound_added, track.title)
-    }
 
     fun updateSound(id: String, change: (SoundItem) -> SoundItem) = gesture("sound:$id") { p ->
         p.copy(sounds = p.sounds.map { if (it.id == id) change(it) else it })
     }
 
-    fun setOriginalVolume(volume: Float) = gesture("clip volume") { it.copy(originalVolume = volume.coerceIn(0f, 1f)) }
-    fun setMusicVolume(volume: Float) = gesture("music volume") { it.copy(musicVolume = volume.coerceIn(0f, 1f)) }
-
     /** Loudness of a sound file for drawing it on the timeline. */
     suspend fun soundLevels(path: String): List<Float> = container.soundLevels(path)
 
-    fun toggleBeatMarker() {
-        val at = playheadMs
-        edit { p ->
-            val near = p.beatMarkersMs.firstOrNull { abs(it - at) < 180L }
-            p.copy(beatMarkersMs = if (near != null) p.beatMarkersMs - near else (p.beatMarkersMs + at).sorted())
-        }
-    }
-
-    fun findBeats() {
-        viewModelScope.launch {
-            val songs = _uiState.value.project.sounds.filter { it.kind == SoundKind.MUSIC }
-            if (songs.isEmpty()) {
-                say(R.string.message_beats_need_music)
-                return@launch
-            }
-            val end = _uiState.value.totalDurationMs
-            val beats = songs.flatMap { song ->
-                Waveform.findBeats(soundLevels(song.path))
-                    .filter { it in song.trimStartMs until song.trimEndMs }.map { it - song.trimStartMs + song.startMs }
-            }.filter { it <= end }.distinct().sorted()
-            if (beats.isEmpty()) {
-                say(R.string.message_beats_none)
-                return@launch
-            }
-            edit { it.copy(beatMarkersMs = beats) }
-            say(R.string.message_beats_found, beats.size)
-        }
-    }
-
-    fun clearBeatMarkers() {
-        edit { it.copy(beatMarkersMs = emptyList()) }
-    }
-
-    fun startVoiceoverRecording() {
-        player.pause()
-        // The video plays while the voice is recorded, so that one can talk to what is seen.
-        if (playheadMs >= _uiState.value.project.totalDurationMs - 50) player.seekTo(0L)
-        voiceoverRecorder.start(playheadMs)
-            .onSuccess {
-                _uiState.update { it.copy(isRecordingVoiceover = true) }
-                player.play(silent = true)
-            }
-            .onFailure { say(R.string.message_microphone_unavailable) }
-    }
-
-    fun stopVoiceoverRecording() {
-        if (!voiceoverRecorder.isRecording) return
-        _uiState.update { it.copy(isRecordingVoiceover = false) }
-        player.pause()
-        val number = _uiState.value.project.sounds.count { it.kind == SoundKind.VOICE } + 1
-        viewModelScope.launch {
-            voiceoverRecorder.stop(getApplication<Application>().getString(R.string.voice_name, number))
-                .onSuccess { voice ->
-                    edit { it.copy(sounds = it.sounds + voice) }
-                    select(ItemRef(ItemKind.SOUND, voice.id))
-                }
-                .onFailure { say(R.string.message_voice_failed) }
-        }
-    }
-
     // --- Projects ---
+
+    /** Copying a file takes a while. Its result only goes into the project it was meant for, not into one that was opened since. */
+    internal fun isOpen(projectId: String) = _uiState.value.activeDraftId == projectId
+
+    /** Waits for the project that was open before Android closed the app. A picked file can come back before it. */
+    internal suspend fun projectReady() = reopening.join()
 
     fun startNewProject(aspectRatio: AspectRatioPreset = AspectRatioPreset.PORTRAIT_9_16) {
         saveNow()
@@ -691,21 +558,27 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun loadDraft(draft: ProjectDraft) {
         saveNow()
-        lastSaved = Saved(draft.id, draft.title, draft.snapshot)
-        open(draft)
+        // The open project is never older than its card on the first screen, and can still be undone.
+        if (isOpen(draft.id)) rest() else open(draft)
+    }
+
+    /** Back to the start with nothing selected, as every project opens. */
+    private fun rest() {
+        voice.cancel()
+        endGesture()
+        player.pause()
+        player.seekTo(0L)
+        select(null)
     }
 
     private fun open(draft: ProjectDraft) {
-        exportJob?.cancel()
-        voiceoverRecorder.cancel()
+        rest()
         history.clear()
         dragBase = null
-        player.pause()
-        player.seekTo(0L)
         _uiState.update {
             it.copy(
-                activeDraftId = draft.id, projectTitle = draft.title, project = draft.snapshot, selection = null,
-                isRecordingVoiceover = false, canUndo = false, canRedo = false, exportState = ExportUiState.Idle
+                activeDraftId = draft.id, projectTitle = draft.title, project = draft.snapshot,
+                canUndo = false, canRedo = false, saveChoice = it.saveChoice.copy(part = null)
             )
         }
     }
@@ -721,42 +594,34 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             .debounce(AUTOSAVE_MS).collect { save(it) }
     }
 
-    /** Saves at once, such as when the app goes to the background. */
+    /** Saves at once, such as when the app goes to the background. The cards on the first screen show it right away. */
     fun saveNow() {
         val state = _uiState.value
         val current = Saved(state.activeDraftId, state.projectTitle, state.project)
+        val card = state.drafts.find { it.id == current.id }
+        if (current.project.clips.isNotEmpty() && (card?.title != current.title || card?.snapshot != current.project)) {
+            val draft = ProjectDraft(current.id, current.title, updatedAtMs = System.currentTimeMillis(), snapshot = current.project)
+            _uiState.update { now -> now.copy(drafts = listOf(draft) + now.drafts.filterNot { it.id == draft.id }) }
+        }
         // Outlives this screen, so that closing the app cannot cut the saving short.
         container.scope.launch { save(current) }
     }
 
+    /** Saves a project that is not open. */
+    internal fun keep(draft: ProjectDraft) {
+        _uiState.update { now -> now.copy(drafts = listOf(draft) + now.drafts.filterNot { it.id == draft.id }) }
+        container.scope.launch { save(Saved(draft.id, draft.title, draft.snapshot)) }
+    }
+
     private suspend fun save(current: Saved) = saveLock.withLock {
-        if (current.project.clips.isEmpty() || current == lastSaved) return@withLock
+        if (current.project.clips.isEmpty() || current == onPhone[current.id]) return@withLock
         draftRepo.saveDraft(ProjectDraft(id = current.id, title = current.title, snapshot = current.project))
             .onSuccess {
-                lastSaved = current
+                onPhone[current.id] = current
                 refreshLibrary()
             }
             .onFailure { say(R.string.message_save_failed) }
         Unit
-    }
-
-    fun duplicateDraft(draftId: String) {
-        viewModelScope.launch { draftRepo.duplicateDraft(draftId).onSuccess { refreshLibrary() } }
-    }
-
-    fun deleteDraft(draftId: String) {
-        viewModelScope.launch {
-            // Otherwise the next automatic save would bring it back.
-            if (draftId == _uiState.value.activeDraftId) open(ProjectDraft(snapshot = StudioUiState.newProject()))
-            saveLock.withLock { draftRepo.deleteDraft(draftId) }.onSuccess {
-                refreshLibrary()
-                say(R.string.message_project_deleted)
-            }
-        }
-    }
-
-    fun deleteExport(path: String) {
-        viewModelScope.launch { if (draftRepo.deleteExport(path)) refreshLibrary() }
     }
 
     // --- Saving the video ---
@@ -767,46 +632,14 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { prefsRepo.updateProfile(updated) }
     }
 
-    fun startExport() {
-        val state = _uiState.value
-        if (state.clips.isEmpty() || exportJob?.isActive == true) return
-        player.pause()
-        exportJob = viewModelScope.launch {
-            _uiState.update { it.copy(exportState = ExportUiState.Exporting(0f, "")) }
-            container.projectExporter.export(state.project, state.projectTitle, state.filters, state.exportProfile) { progress ->
-                _uiState.update { it.copy(exportState = ExportUiState.Exporting(progress, "")) }
-            }.onSuccess { done ->
-                refreshLibrary()
-                _uiState.update {
-                    it.copy(
-                        exportState = ExportUiState.Success(
-                            outputPath = done.outputPath, fileSizeBytes = done.fileSizeBytes, durationMs = done.durationMs,
-                            savedToGallery = done.savedToGallery, warnings = done.warnings
-                        )
-                    )
-                }
-            }.onFailure { error ->
-                val reason = error.localizedMessage ?: getApplication<Application>().getString(R.string.message_export_failed)
-                _uiState.update { it.copy(exportState = ExportUiState.Error(reason)) }
-            }
-        }
-    }
-
-    fun cancelExport() {
-        exportJob?.cancel()
-        exportJob = null
-        _uiState.update { it.copy(exportState = ExportUiState.Idle) }
-    }
-
-    fun resetExportState() = _uiState.update { it.copy(exportState = ExportUiState.Idle) }
-
     override fun onCleared() {
         saveNow()
         player.close()
-        voiceoverRecorder.cancel()
+        voice.cancel()
     }
 
     private companion object {
         const val AUTOSAVE_MS = 1_500L
+        const val OPEN_PROJECT = "open project"
     }
 }

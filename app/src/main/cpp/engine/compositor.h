@@ -4,6 +4,7 @@
 #include <GLES2/gl2.h>
 
 #include <array>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -12,6 +13,10 @@ namespace trinity {
 enum class LayerKind { kMain = 0, kOverlay = 1 };
 // Same order as CanvasScaleMode in TrinityModels.kt.
 enum class ScaleMode { kFill = 0, kFit = 1, kBlurBackground = 2 };
+
+// The last of GlEffectType and TransitionPreset that the shaders know.
+constexpr int kLastEffect = 30;
+constexpr int kLastTransition = 21;
 
 // One picture to draw. Layers are drawn in order, the first at the back.
 struct Layer {
@@ -41,13 +46,25 @@ struct Layer {
   float filter_intensity = 0;
   float brightness = 0, contrast = 1, saturation = 1;
   float warmth = 0, vignette = 0, sharpen = 0;
+  float highlights = 0, shadows = 0, green_pink = 0, fade = 0;
   std::array<float, 3> tint{1, 1, 1};
   float filter_contrast = 1, filter_saturation = 1, filter_brightness = 0;
   int effect = 0;  // GlEffectType.ordinal.
   float effect_seconds = 0;
+  float effect_strength = 1;
   // Not 0 when this layer takes over from the kMain layer just before it.
   int transition = 0;  // TransitionPreset.ordinal.
   float progress = 0;  // 0 shows only the layer before, 1 only this one.
+  // The part of the picture that is seen, for both kinds. Shares from the top
+  // left: source_x = uv[0] * x + uv[1] * y + uv[4], source_y = uv[2] * x +
+  // uv[3] * y + uv[5]. width and height above are the size of that part.
+  std::array<float, 6> uv{1, 0, 0, 1, 0, 0};
+  // A picture behind the video instead of the colours, or 0. kMain only.
+  GLuint background = 0;
+  float background_width = 0;
+  float background_height = 0;
+  // How the texture keeps its light: 0 as screens do, 1 HLG, 2 PQ.
+  int transfer = 0;
 };
 
 // Draws a finished frame into the current framebuffer. The preview and the
@@ -68,14 +85,19 @@ class Compositor {
   void DrawOverlay(const Layer& layer);
   void DrawVideoPass(const Layer& layer, const std::array<float, 16>& mvp,
                      bool blur_pass);
+  void DrawBackground(const Layer& layer);
   void DrawGradient(const Layer& layer);
   void DrawQuad();
+  // Falls back to the plain kind 0 if a phone cannot run [kind].
+  static GLuint ByKind(std::map<int, GLuint>* programs, const char* shader,
+                       int kind);
 
   GLuint video_[2] = {0, 0};    // Indexed by Layer::external.
   GLuint overlay_[2] = {0, 0};
   GLuint gradient_ = 0;
-  GLuint transition_ = 0;
-  GLuint effect_ = 0;
+  // By kind, linked when first needed.
+  std::map<int, GLuint> transitions_;
+  std::map<int, GLuint> effects_;
   GLuint blank_ = 0;
   // 0 and 1 hold the two sides of a transition, 2 the picture an effect works
   // on. Made when first needed.

@@ -129,3 +129,23 @@ How it is applied: there is no More button. Every tool is in one bottom row that
 ## 2026-12-27, feedback on the debug-5 APK
 
 > Ui bas teek he hai itna koyi khas nahi, leken mai mai expect kar raha tha functionality k sath dunya ki behtareen app banegi jis mai user ko asaani ho look aisy attractive hogi kisi b type ki user usko easily smajhy clean nice look ho koyi wired plainness na ho us mai aap ne jo screens dekeyi hai production k laiaq nahi richness nahi design mai.. interaction blkul easy ho jaisy aapko samjh aati hai har aik interaction look ko re-imagine kar k choose the best and usable one..use sonnet for small routine tasks and opus for hard and haiku for easy repeated tasks. jo audio editing ka kam hua hai hai us mai further customization aur ease laa sakty hai kuch effects full screen nahi ya sahi nahi lagti usko correct karday app ko dunya ki behtareen app banana hai asaani aur look and feel aisa lagy h dunya ki behtreen team ne kam kya hai es par.
+
+## 2026-12-30, finish it
+
+> trinity k repo mai plan hai already k ham usko update karny waaly thy capcut level app banany k khatir.
+
+> OK wo start kardo mujhe zip chahye hoga at the end perfectly wo mai merge kar k push karunga
+
+> jistrah melody ko kya hai usi trah trinity ko kam k hisab se model parallel mai
+
+How it is applied: all stages of the plan were built side by side, each by a model that fits the work, and then joined. The owner's private apps were used for ideas only: no code, effects, filters or music of theirs is in this repository. Delivered as a zip; the owner merges and pushes.
+
+## 2026-12-30, the live camera
+
+> live camera waaly effects sahi apply nahi hoti us module ko update kya hoga aap ne wo zarori hai...jistrah hua ja sakty hai jaisy kisi dunya ki behtareen team kar kar rahi ho..
+
+> usko update karny par kya new development laa sakty hai wo b karni hai
+
+> aap download kare testing k leye samples jis jis feature ka test zarori ho
+
+How it is applied: the camera draws through the editor's own engine, so the live picture, the recording and the editor are the same. New: face stickers, makeup, skin, background, recording to a song, all on the phone without a server. Tested with openly licensed videos, which are not in this repository.

@@ -77,8 +77,16 @@ object FilmstripCache {
         bitmap?.also { posters.put(path, it) }
     }
 
-    private fun frame(retriever: MediaMetadataRetriever, atMs: Long, side: Int = FRAME_SIDE * 2): Bitmap? {
-        val option = MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+    /** The exact picture of a video at one moment. */
+    suspend fun pictureAt(path: String, atMs: Long): Bitmap? = withContext(Dispatchers.IO) {
+        var found: Bitmap? = null
+        useRetriever(path) { found = frame(it, atMs, POSTER_SIDE, MediaMetadataRetriever.OPTION_CLOSEST) }
+        found
+    }
+
+    private fun frame(
+        retriever: MediaMetadataRetriever, atMs: Long, side: Int = FRAME_SIDE * 2, option: Int = MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+    ): Bitmap? {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             retriever.getScaledFrameAtTime(atMs * 1000, option, side, side)?.let { return it }
         }

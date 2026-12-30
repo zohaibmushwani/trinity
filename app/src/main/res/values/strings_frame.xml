@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Crop screen -->
+    <string name="tool_crop">Crop</string>
+    <string name="crop_stage">Picture with the crop frame. Drag the corners, the edges or the middle of the frame</string>
+    <string name="crop_straighten">Straighten</string>
+    <string name="crop_turn">Turn</string>
+    <string name="crop_mirror">Mirror</string>
+    <string name="crop_flip">Upside down</string>
+    <string name="crop_free">Free</string>
+    <string name="crop_original">Original</string>
+    <string name="degrees">%d°</string>
+
+    <!-- Moving the clip on the picture -->
+    <string name="frame_move_clip">Selected clip. Drag to move it, use two fingers to resize and turn it</string>
+
+    <!-- Behind the video -->
+    <string name="frame_your_photo">Your photo</string>
+    <string name="colour_mint">Mint</string>
+    <string name="colour_evening">Evening</string>
+    <string name="colour_coral">Coral</string>
+    <string name="colour_meadow">Meadow</string>
+    <string name="colour_ocean">Ocean</string>
+
+    <!-- Adding videos and photos -->
+    <string name="message_media_failed">This file could not be added</string>
+    <string name="message_media_some_failed">%1$d of %2$d could not be added</string>
+</resources>

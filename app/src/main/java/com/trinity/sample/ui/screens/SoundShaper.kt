@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.trinity.sample.R
+import com.trinity.sample.domain.engine.MixLimits
 import com.trinity.sample.engine.Waveform
 import com.trinity.sample.ui.components.StudioSlider
 import com.trinity.sample.ui.theme.Glass
@@ -63,7 +64,7 @@ private const val LongestFadeMs = 5000L
 
 /**
  * Everything about one sound in one place: its own wave, which grows with the volume, the fades as
- * two dots dragged on that wave, and the volume up to twice as loud.
+ * two dots dragged on that wave, and the volume up to three times as loud.
  */
 @Composable
 fun SoundShaper(
@@ -83,7 +84,7 @@ fun SoundShaper(
             Text(fadeText(R.string.fade_out, fadeOutMs), style = MaterialTheme.typography.labelLarge, color = TextSecondary)
         }
         Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StudioSlider(heard, 0f..2f, SoundAmber, stringResource(R.string.volume), onVolume, end, Modifier.weight(1f), 1f)
+            StudioSlider(heard, 0f..MixLimits.ITEM, SoundAmber, stringResource(R.string.volume), onVolume, end, Modifier.weight(1f), 1f)
             Text(percent(heard), style = MaterialTheme.typography.titleMedium, color = TextPrimary)
         }
         Row(

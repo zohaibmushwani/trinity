@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Why a video was not saved -->
+    <string name="save_too_large">This video would be larger than 4 GB, which phones cannot store as one video. Choose a smaller quality, or save a part.</string>
+    <string name="save_no_space">Not enough free space on the phone. Free up about %1$d MB, or choose a smaller quality.</string>
+    <string name="save_space_ran_out">The phone ran out of space, so the video was not saved. Your project is safe.</string>
+    <string name="save_file_missing">A file of this project is missing: %1$s</string>
+    <string name="save_no_encoder">This phone could not make the video, in any size. Restart the phone and try again.</string>
+    <string name="save_video_unreadable">A clip could not be read at %1$d s. Close other video apps and try again.</string>
+    <string name="save_time_limit">Android stops saving in the background after 6 hours. Open Trinity and save again, or save a part.</string>
+    <string name="save_cut_short">Trinity was closed while saving “%1$s”. Your project is safe. You can save it again.</string>
+
+    <!-- What was changed to be able to save -->
+    <string name="save_changed_size">This phone cannot save %1$s here, so the video is %2$s.</string>
+    <string name="save_changed_frames">This phone cannot save %1$d frames a second here, so the video has %2$d.</string>
+    <string name="save_changed_codec">This phone could not use HEVC here, so the video uses H.264.</string>
+
+    <!-- Where the video goes -->
+    <string name="save_where">Where is it going?</string>
+    <string name="place_tiktok">TikTok</string>
+    <string name="place_reels">Reels</string>
+    <string name="place_shorts">Shorts</string>
+    <string name="place_youtube">YouTube</string>
+    <string name="place_whatsapp">WhatsApp Status</string>
+    <string name="place_gallery">Gallery</string>
+    <string name="place_up_to_hours">Up to %d h</string>
+    <string name="place_up_to_minutes">Up to %d min</string>
+    <string name="place_up_to_seconds">Up to %d s</string>
+    <string name="place_any_length">Any length</string>
+    <string name="hint_too_long">%1$s takes videos up to %2$s. Yours is %3$s.</string>
+    <string name="hint_long_for_reach">%1$s shows videos over %2$s to fewer new people. Yours is %3$s.</string>
+    <string name="hint_needs_verified">Over 15 minutes, %1$s asks you to verify your account first.</string>
+    <string name="hint_bands">This shape leaves empty bands on %1$s.</string>
+    <string name="hint_not_a_short">YouTube shows a wide video as an ordinary one, not as a Short.</string>
+    <string name="hint_becomes_a_short">YouTube turns a video of this shape and length into a Short.</string>
+    <string name="hint_fix_part">Choose a part</string>
+    <string name="hint_fix_tall">Make it tall</string>
+    <string name="hint_fix_wide">Make it wide</string>
+    <string name="save_several">Several places in one go</string>
+    <string name="save_several_use">One tap makes a video in the right shape for each</string>
+    <string name="save_one_at_a_time">Another video is still being saved. Start this one when it is done.</string>
+    <string name="save_other_running">“%1$s” is still being saved. This one can start after it.</string>
+
+    <!-- Quality -->
+    <string name="save_quality_row">Quality</string>
+    <string name="save_quality_value">%1$s, %2$d fps</string>
+    <string name="quality_4k">Finest</string>
+    <string name="quality_4k_use">4K, for large screens</string>
+    <string name="quality_not_here">Not on this phone</string>
+    <string name="detail_less">Smaller file</string>
+    <string name="detail_usual">Usual</string>
+    <string name="detail_more">More detail</string>
+    <string name="save_hevc">HEVC</string>
+    <string name="save_hevc_use">Sharper at the same size. Older phones may not play it.</string>
+    <string name="save_length_size">%1$s, about %2$s</string>
+
+    <!-- A part of the video -->
+    <string name="save_length_row">Length</string>
+    <string name="save_whole">Whole video, %1$s</string>
+    <string name="save_part_value">%1$s to %2$s</string>
+    <string name="save_part_title">Choose a part</string>
+    <string name="save_part_start">Start</string>
+    <string name="save_part_end">End</string>
+    <string name="save_part_earlier">%1$s a little earlier</string>
+    <string name="save_part_later">%1$s a little later</string>
+    <string name="save_part_length">%1$s will be saved</string>
+    <string name="save_part_whole">Whole video</string>
+    <string name="save_part_strip">Your video. Drag the ends to choose a part</string>
+
+    <!-- While saving and after -->
+    <string name="saving_title">Saving</string>
+    <string name="saving_can_leave">You can use other apps or lock the phone. Trinity tells you when it is done.</string>
+    <string name="saving_which">Video %1$d of %2$d</string>
+    <string name="saving_keep_editing">Keep editing</string>
+    <string name="time_left_unknown">Working out how long it takes…</string>
+    <string name="time_left_seconds">About %d s left</string>
+    <string name="time_left_minutes">About %d min left</string>
+    <string name="time_left_soon">Almost done</string>
+    <string name="open_in">Open in %1$s</string>
+    <string name="app_not_here">%1$s is not on this phone. Share sends the video another way.</string>
+    <string name="saved_cover">The cover is in the gallery too, in Pictures/Trinity</string>
+    <string name="chip_saving">Saving “%1$s”</string>
+    <string name="chip_saved">“%1$s” is saved</string>
+    <string name="chip_not_saved">“%1$s” was not saved</string>
+
+    <!-- Notification -->
+    <string name="save_channel_working">Saving a video</string>
+    <string name="save_channel_result">Saved videos</string>
+    <string name="save_note_working">Saving “%1$s”</string>
+    <string name="save_note_stop">Stop</string>
+    <string name="save_note_saved">“%1$s” is saved</string>
+    <string name="save_note_not_saved">“%1$s” was not saved</string>
+    <string name="save_note_open">Tap to watch and share it</string>
+
+    <!-- What the apps cover -->
+    <string name="guide_show">Show what an app covers</string>
+    <string name="guide_none">No guide</string>
+    <string name="guide_covered">%1$s puts its buttons and words over the shaded parts</string>
+
+    <!-- Cover -->
+    <string name="cover_title">Cover</string>
+    <string name="cover_change">Cover</string>
+    <string name="cover_strip">Your video. Drag to choose the picture</string>
+    <string name="cover_words">Words on the cover</string>
+    <string name="cover_first">First picture</string>
+    <string name="cover_look_plain">Plain</string>
+    <string name="cover_look_edge">Outline</string>
+    <string name="cover_look_box">Box</string>
+    <string name="cover_look_sun">Sunny</string>
+    <string name="cover_look_glow">Glow</string>
+
+    <!-- Premium -->
+    <string name="premium">Premium</string>
+    <string name="premium_not_sold">Premium is not for sale yet. Try it for free.</string>
+    <string name="premium_4k">Save in 4K</string>
+    <string name="premium_4k_use">For large screens, where your phone can do it</string>
+    <string name="premium_hevc">Save in HEVC</string>
+    <string name="premium_hevc_use">More detail in a file of the same size</string>
+    <string name="premium_several">Several places in one go</string>
+    <string name="premium_several_use">A video in the right shape for each place, with one tap</string>
+    <string name="premium_try">Try Premium</string>
+    <string name="premium_promise">Without Premium you can always save every project, up to 1080p at 60 frames a second and without a watermark.</string>
+</resources>

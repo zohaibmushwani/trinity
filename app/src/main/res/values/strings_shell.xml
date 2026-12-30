@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Timeline -->
+    <string name="timeline_fit">Show the whole video</string>
+    <string name="timeline_zoom_back">Zoom in again</string>
+    <string name="timeline_go_to_point">Go to movement point %d</string>
+    <string name="lane_overlay">Picture on top</string>
+    <string name="lane_effect">Effects</string>
+    <string name="lane_caption">Captions</string>
+    <string name="lane_mute">Turn off the sound of all clips</string>
+    <string name="lane_unmute">Turn on the sound of all clips</string>
+    <string name="mark_own_look">Has its own colours</string>
+    <string name="trim_a_bit_earlier">A little earlier</string>
+    <string name="trim_a_bit_later">A little later</string>
+
+    <!-- Preview -->
+    <string name="full_screen">Watch full screen</string>
+    <string name="full_screen_leave">Leave full screen</string>
+    <string name="full_screen_position">Position in the video</string>
+    <string name="cut_previous">Previous cut</string>
+    <string name="cut_next">Next cut</string>
+
+    <!-- Add -->
+    <string name="add_title">Add to your video</string>
+    <string name="add_media">Video or photo</string>
+    <string name="add_voice">Voice</string>
+    <string name="add_sound_effect">Sound effect</string>
+    <string name="add_sticker">Sticker</string>
+    <string name="add_effect">Effect</string>
+
+    <!-- Why a tool cannot be used now -->
+    <string name="tool_not_ready">Not available now</string>
+    <string name="why_no_clip">Add a clip first</string>
+    <string name="why_one_clip">Add a second clip first</string>
+    <string name="why_first">This is already the first clip</string>
+    <string name="why_last">This is already the last clip</string>
+    <string name="why_line_outside">Move the white line over it to split it</string>
+    <string name="why_line_not_on_clip">Move the white line over this clip first</string>
+    <string name="why_sound_taken">Its sound is already on its own below</string>
+    <string name="why_picture">A picture stands still, so this only works on videos</string>
+    <string name="why_picture_sound">A picture has no sound</string>
+
+    <!-- Home -->
+    <string name="copy_of">%s, copy</string>
+    <string name="home_start_hint">Choose videos and photos, or record</string>
+    <string name="home_all_projects">All projects</string>
+    <string name="home_search">Find a project</string>
+    <string name="home_search_none">No project has that name</string>
+    <string name="home_rename">Rename</string>
+    <string name="home_copy">Make a copy</string>
+    <string name="deleted_name">Deleted “%s”</string>
+
+    <!-- Guided first video -->
+    <string name="guide_offer">Make your first video with a little help</string>
+    <string name="guide_go_on">Go on with your first video</string>
+    <string name="guide_offer_detail">Five small steps, on the real editor</string>
+    <string name="guide_decline">No, thanks</string>
+    <string name="guide_again">Show me how it works</string>
+    <string name="guide_skip">Skip</string>
+    <string name="guide_step">Step %1$d of %2$d</string>
+    <string name="guide_pick">Choose two or three videos or photos.</string>
+    <string name="guide_pick_samples">Use ours to try</string>
+    <string name="guide_trim">Drag this white edge to cut off the start.</string>
+    <string name="guide_trim_select">Tap a clip down here to change it.</string>
+    <string name="guide_words">Now some words. Tap Text.</string>
+    <string name="guide_words_add">Tap Add text.</string>
+    <string name="guide_words_type">Type something, then tap the tick.</string>
+    <string name="guide_music">Music makes it. Tap Sound.</string>
+    <string name="guide_music_add">Tap Music.</string>
+    <string name="guide_music_use">Listen to a song, then add it.</string>
+    <string name="guide_back">Tap the arrow to see all tools.</string>
+    <string name="guide_save">All done? Tap Save.</string>
+    <string name="guide_save_start">Tap Save video. It takes a moment.</string>
+    <string name="guide_done">You made your first video!</string>
+    <string name="guide_done_detail">It is on your phone now. Everything can be changed later.</string>
+    <string name="delete_question">Delete “%s”?</string>
+    <string name="lane_sound">Sound</string>
+    <string name="speed_changing">Speed that changes</string>
+</resources>

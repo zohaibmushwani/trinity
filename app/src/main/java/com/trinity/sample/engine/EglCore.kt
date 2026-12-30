@@ -33,7 +33,12 @@ internal class EglCore : AutoCloseable {
         )
         check(context != EGL14.EGL_NO_CONTEXT) { "Could not create an OpenGL context" }
         idle = EGL14.eglCreatePbufferSurface(display, config, intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0)
-        makeCurrent(idle)
+        try {
+            makeCurrent(idle)
+        } catch (e: IllegalStateException) {
+            close()
+            throw e
+        }
     }
 
     val hasWindow: Boolean get() = window != null
@@ -55,6 +60,43 @@ internal class EglCore : AutoCloseable {
         if (timeNs != null) EGLExt.eglPresentationTimeANDROID(display, target, timeNs)
         return EGL14.eglSwapBuffers(display, target)
     }
+
+    /** Draws into a hidden picture of this size instead of a window. */
+    fun setPicture(width: Int, height: Int) {
+        makeCurrent(idle)
+        window?.let { EGL14.eglDestroySurface(display, it) }
+        window = null
+        val created = EGL14.eglCreatePbufferSurface(
+            display, config, intArrayOf(EGL14.EGL_WIDTH, width, EGL14.EGL_HEIGHT, height, EGL14.EGL_NONE), 0
+        )
+        check(created != null && created != EGL14.EGL_NO_SURFACE) { "Could not make a picture of this size" }
+        window = created
+        makeCurrent(created)
+    }
+
+    /** One of several windows for the same context, each used through [use] and [show]. Null if the surface is gone. */
+    fun openWindow(surface: Surface): EGLSurface? =
+        if (!surface.isValid) null
+        else EGL14.eglCreateWindowSurface(display, config, surface, intArrayOf(EGL14.EGL_NONE), 0)?.takeIf { it != EGL14.EGL_NO_SURFACE }
+
+    fun closeWindow(target: EGLSurface) {
+        makeCurrent(idle)
+        EGL14.eglDestroySurface(display, target)
+    }
+
+    /** False if the surface of this window is gone. */
+    fun use(target: EGLSurface): Boolean = EGL14.eglMakeCurrent(display, target, target, context)
+
+    /** False if the surface of this window is gone. */
+    fun show(target: EGLSurface, timeNs: Long): Boolean {
+        EGLExt.eglPresentationTimeANDROID(display, target, timeNs)
+        return EGL14.eglSwapBuffers(display, target)
+    }
+
+    /** True if the phone took the OpenGL context away. Ask right after a call that failed. */
+    fun isLost(): Boolean = EGL14.eglGetError() == EGL14.EGL_CONTEXT_LOST
+
+    fun useNone() = makeCurrent(idle)
 
     private fun makeCurrent(surface: EGLSurface) {
         check(EGL14.eglMakeCurrent(display, surface, surface, context)) { "Could not use the OpenGL context" }

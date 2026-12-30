@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Sound panel -->
+    <string name="sound_card_music">Music</string>
+    <string name="sound_card_voice">Record voice</string>
+    <string name="sound_card_effects">Sound effects</string>
+    <string name="sound_card_from_video">Sound from a video</string>
+    <string name="mix_video">Video</string>
+    <string name="mix_music">Music</string>
+    <string name="mix_voice">Voice</string>
+    <string name="mix_effects">Effects</string>
+    <string name="mix_loudest">Loudest</string>
+    <string name="mix_mute">Turn %s off</string>
+    <string name="mix_unmute">Turn %s on</string>
+    <string name="mix_volume_of">Volume: %s</string>
+    <string name="mix_off">Off</string>
+    <string name="balance_voice">Voice louder</string>
+    <string name="balance_music">Music louder</string>
+    <string name="balance_even">Even</string>
+    <string name="duck_amount">Music goes down to</string>
+    <string name="beats_cut">Cut clips on the beat</string>
+    <string name="message_beats_cut">%d cuts moved to the beat</string>
+    <string name="message_beats_cut_none">The clips are too short to reach a beat</string>
+
+    <!-- Sound of one clip -->
+    <string name="tool_take_sound">Take sound out</string>
+    <string name="taken_sound_name">Sound of clip %d</string>
+    <string name="message_no_sound">This clip has no sound</string>
+    <string name="message_sound_taken">The sound is on its own now</string>
+    <string name="message_video_without_sound">This video has no sound</string>
+    <string name="sound_of_video">Sound of a video</string>
+
+    <!-- Sound effects -->
+    <string name="panel_sound_effects">Sound effects</string>
+    <string name="effects_move">Moves</string>
+    <string name="effects_tap">Small</string>
+    <string name="effects_sign">Signs</string>
+    <string name="effects_fun">Moods</string>
+    <string name="effect_add">Add %s at the line</string>
+    <string name="effect_hear">Hear %s</string>
+    <string name="sfx_whoosh_soft">Soft whoosh</string>
+    <string name="sfx_whoosh_fast">Fast whoosh</string>
+    <string name="sfx_whoosh_deep">Deep whoosh</string>
+    <string name="sfx_swoosh">Swoosh</string>
+    <string name="sfx_riser">Riser</string>
+    <string name="sfx_impact">Impact</string>
+    <string name="sfx_boom">Boom</string>
+    <string name="sfx_pop">Pop</string>
+    <string name="sfx_click">Click</string>
+    <string name="sfx_tick">Tick</string>
+    <string name="sfx_bubble">Bubbles</string>
+    <string name="sfx_shutter">Camera</string>
+    <string name="sfx_typewriter">Typing</string>
+    <string name="sfx_ding">Ding</string>
+    <string name="sfx_notification">Message</string>
+    <string name="sfx_correct">Correct</string>
+    <string name="sfx_wrong">Wrong</string>
+    <string name="sfx_cash">Cash</string>
+    <string name="sfx_sparkle">Sparkle</string>
+    <string name="sfx_drum_roll">Drum roll</string>
+    <string name="sfx_scratch">Scratch</string>
+    <string name="sfx_heartbeat">Heartbeat</string>
+    <string name="sfx_wind">Wind</string>
+    <string name="sfx_rain">Rain</string>
+
+    <!-- Music -->
+    <string name="song_lofi">Late chai</string>
+    <string name="song_upbeat">Open road</string>
+    <string name="song_ambient">Still water</string>
+    <string name="song_acoustic">Small steps</string>
+    <string name="song_cinematic">First light</string>
+    <string name="song_bazaar">Old bazaar</string>
+    <string name="mood_lofi">Calm beat</string>
+    <string name="mood_upbeat">Happy and fast</string>
+    <string name="mood_ambient">Quiet and wide</string>
+    <string name="mood_acoustic">Warm strings</string>
+    <string name="mood_cinematic">Big and serious</string>
+    <string name="mood_bazaar">Tabla and strings</string>
+    <string name="music_title">Add music</string>
+    <string name="music_tab_phone">On phone</string>
+    <string name="music_tab_trinity">In Trinity</string>
+    <string name="music_used">Used before</string>
+    <string name="music_ours">Free to use in any video</string>
+    <string name="music_search">Search songs</string>
+    <string name="music_choose_file">Choose a file</string>
+    <string name="music_allow_title">Your own songs, right here</string>
+    <string name="music_allow_text">Allow Trinity to see the music on this phone, and it is listed here.</string>
+    <string name="music_allow">Show my songs</string>
+    <string name="music_refused_title">No problem</string>
+    <string name="music_refused_text">Choose a file works without it. To see the list here, allow music for Trinity in the phone’s settings.</string>
+    <string name="music_open_settings">Open settings</string>
+    <string name="music_none_on_phone">No songs found on this phone. Choose a file from another place.</string>
+    <string name="music_no_match">No song with this name</string>
+    <string name="music_place_line">At the line</string>
+    <string name="music_place_start">From the start</string>
+    <string name="music_place_whole">Whole video</string>
+    <string name="music_add_to_video">Add to video</string>
+    <string name="music_adding">Adding…</string>
+    <string name="music_part_start">Start of the part</string>
+    <string name="music_part_end">End of the part</string>
+    <string name="music_cannot_play">This sound cannot be played</string>
+
+    <!-- Voice -->
+    <string name="panel_voice">Record voice</string>
+    <string name="voice_starts_at">Starts at %s</string>
+    <string name="voice_ready">Tap and talk. The video plays with you.</string>
+    <string name="voice_record">Record</string>
+    <string name="voice_stop">Stop</string>
+    <string name="voice_no_countdown">Do not record</string>
+    <string name="voice_get_ready">Get ready</string>
+    <string name="voice_overtime">The video has ended. Finish your sentence.</string>
+    <string name="voice_headphones_on">You hear the video in your headphones</string>
+    <string name="voice_headphones_hint">The video stays silent while you record. Put on headphones to hear it.</string>
+    <string name="message_voice_added">Your voice is on the timeline</string>
+</resources>

@@ -7,6 +7,23 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlin.random.Random
 
+/**
+ * How to put sound exactly in time with the picture. Sound can only be cut off in whole packets, so
+ * [silence] goes in first, which makes everything before the real start fill whole packets. Without it
+ * the sound is up to 11 ms out. Both numbers are samples.
+ */
+internal data class SoundShift(val silence: Int, val earlier: Int) {
+    companion object {
+        const val PACKET = 1024
+
+        /** [late] is how much later coded sound plays; [firstAt] is the time of the encoder's first packet. */
+        fun of(late: Int, firstAt: Int = 0): SoundShift {
+            val silence = (firstAt - late).mod(PACKET)
+            return SoundShift(silence, late + silence)
+        }
+    }
+}
+
 /** Finds and corrects the small shifts in time that AAC coding adds to sound. */
 internal object SoundDelay {
     private const val SIGNAL_FRAMES = 2048
@@ -26,17 +43,18 @@ internal object SoundDelay {
         else (reported * 1000.0 / sampleRate).roundToInt()
 
     /**
-     * How many samples later the sound of a saved file plays, measured by encoding and decoding a
-     * short noise. Encoders differ in whether they already make up for this. 0 if it is not clear.
+     * Encodes and decodes a short noise and sees how much later it comes out. Encoders differ in whether
+     * they already make up for this. Null if it is not clear.
      */
-    fun measure(createEncoder: () -> MediaCodec): Int = runCatching {
+    fun measure(createEncoder: () -> MediaCodec): SoundShift? = runCatching {
         val random = Random(7)
         val signal = ShortArray(SIGNAL_FRAMES) { random.nextInt(-12_000, 12_000).toShort() }
         val (decoded, startUs) = roundTrip(createEncoder, signal)
-        val start = (startUs * SoundMixer.SAMPLE_RATE / 1_000_000).toInt()
-        val found = find(signal, decoded, SIGNAL_AT - start, SIGNAL_AT - start + MAX_DELAY) ?: return 0
-        found + start - SIGNAL_AT
-    }.getOrDefault(0).coerceIn(0, MAX_DELAY)
+        val start = (startUs * SoundMixer.SAMPLE_RATE / 1e6).roundToInt()
+        find(signal, decoded, SIGNAL_AT - start, SIGNAL_AT - start + MAX_DELAY)?.let { found ->
+            SoundShift.of((found + start - SIGNAL_AT).coerceIn(0, MAX_DELAY), start)
+        }
+    }.getOrNull()
 
     /** Where [signal] is in [sound], or null if nothing there looks like it. */
     fun find(signal: ShortArray, sound: ShortArray, from: Int, to: Int): Int? {

@@ -59,6 +59,23 @@ double Rms(const std::vector<float>& x, double from, double to) {
   return std::sqrt(sum / n);
 }
 
+double Db(double a, double b) { return 20 * std::log10(a / b); }
+
+// How loud one frequency is, as the RMS of a sine.
+double Partial(const std::vector<float>& x, double frequency, double from,
+               double to) {
+  double re = 0, im = 0, total = 0;
+  const int a = int(from * kRate), n = int((to - from) * kRate);
+  for (int i = 0; i < n; ++i) {
+    const double w = 0.5 - 0.5 * std::cos(2 * M_PI * i / n);
+    const double phase = 2 * M_PI * frequency * i / kRate;
+    re += w * x[(a + i) * 2] * std::cos(phase);
+    im += w * x[(a + i) * 2] * std::sin(phase);
+    total += w;
+  }
+  return std::sqrt(2 * (re * re + im * im)) / total;
+}
+
 double Frequency(const std::vector<float>& x, double from, double to) {
   int crossings = 0;
   for (int i = int(from * kRate) + 1; i < int(to * kRate); ++i) {
@@ -108,7 +125,10 @@ void TestSpeedMap() {
   CHECK_NEAR(hero.SpeedAt(0), 2.0, 1e-9);
   CHECK_NEAR(hero.SpeedAt(2.4), 0.35, 1e-9);
   CHECK_NEAR(SpeedMap::Constant(1, 0).timeline_length(), 1, 1e-9);
-  CHECK_NEAR(SpeedMap::Constant(1, 100).timeline_length(), 0.25, 1e-9);
+  CHECK_NEAR(SpeedMap::Constant(1, 100).timeline_length(), 0.01, 1e-9);
+  CHECK_NEAR(SpeedMap::Constant(1, 1000).timeline_length(), 0.01, 1e-9);
+  CHECK_NEAR(SpeedMap::Constant(1, 0.1f).timeline_length(), 10, 1e-6);
+  CHECK_NEAR(SpeedMap::Constant(1, 0.01).timeline_length(), 10, 1e-6);
 }
 
 void TestPlacementAndTrim(const std::string& steps) {
@@ -226,6 +246,228 @@ void TestLoudMixStaysInRange(const std::string& tone) {
   for (float v : RenderAll(mixer, 1)) CHECK(std::abs(v) <= 1.0f);
 }
 
+// Every speed the timeline allows, also far beyond what can be followed.
+void TestSpeedWithoutKeepingPitch(const std::string& tone) {
+  for (double wanted : {0.1, 0.5, 0.9, 2.0, 4.0, 10.0}) {
+    AudioClip clip = Clip("a", tone, 0, 0, 5, wanted);
+    clip.keep_pitch = false;
+    const double speed = clip.speed.SpeedAt(0);
+    const double length = 5 / speed;
+    AudioMixer mixer;
+    mixer.SetClips({clip});
+    const auto out = RenderAll(mixer, length + 0.2, 997);
+    const double to = std::min(length - 0.05, 8.0);
+    CHECK_NEAR(Partial(out, 440 * speed, 0.05, to), 0.2828, 0.003);
+    CHECK_NEAR(Rms(out, 0.05, to), 0.2828, 0.003);
+    CHECK_NEAR(Rms(out, length + 0.01, length + 0.2), 0, 1e-6);
+  }
+}
+
+void TestTapeHasNoFoldedSound() {
+  const auto high = WritePcm("trinity_high.pcm", 4, [](double t) {
+    return 0.4 * std::sin(2 * M_PI * 18000 * t);
+  });
+  AudioClip clip = Clip("a", high, 0, 0, 4, 2);
+  clip.keep_pitch = false;
+  AudioMixer mixer;
+  mixer.SetClips({clip});
+  // 36 kHz cannot be heard or stored; without a filter it would be 12 kHz.
+  CHECK(Rms(RenderAll(mixer, 1.9), 0.1, 1.8) < 0.003);
+}
+
+void TestExtremeSpeedsStayStable(const std::string& tone) {
+  for (double wanted : {0.1, 8.0, 12.0, 100.0}) {
+    for (bool keep : {true, false}) {
+      AudioClip clip = Clip("a", tone, 0, 0, 6, wanted);
+      clip.keep_pitch = keep;
+      const double speed = clip.speed.SpeedAt(0);
+      const double length = 6 / speed;
+      AudioMixer mixer;
+      mixer.SetClips({clip});
+      const auto out = RenderAll(mixer, length + 0.1);
+      double peak = 0;
+      for (float x : out) {
+        CHECK(std::isfinite(x));
+        peak = std::max(peak, double(std::abs(x)));
+      }
+      CHECK(peak < 0.5);
+      if (keep) {
+        // Heard until the end: neither too early nor cut off.
+        CHECK(Rms(out, length * 0.05, length * 0.5) > 0.15);
+        CHECK(Rms(out, length * 0.8, length * 0.95) > 0.15);
+      }
+      CHECK_NEAR(Rms(out, length + 0.005, length + 0.1), 0, 1e-6);
+    }
+  }
+}
+
+// Clicks far into the source are heard where the picture shows them.
+void TestSoundStaysWithPicture() {
+  const auto path = WritePcm("trinity_marks.pcm", 20, [](double t) {
+    return std::fmod(t, 4) >= 3 && std::fmod(t, 4) < 3.05
+               ? 0.8 * std::sin(2 * M_PI * 300 * t)
+               : 0.0;
+  });
+  const std::vector<SpeedMap> speeds = {
+      SpeedMap::Constant(20 * kRate, 0.1), SpeedMap::Constant(20 * kRate, 0.3),
+      SpeedMap::Constant(20 * kRate, 3.0),
+      SpeedMap(20 * kRate, {{0, 0.2}, {0.4, 5}, {0.7, 0.5}, {1, 10}})};
+  for (const auto& speed : speeds) {
+    for (bool keep : {true, false}) {
+      AudioClip clip = Clip("a", path, 0, 0, 20);
+      clip.speed = speed;
+      clip.keep_pitch = keep;
+      AudioMixer mixer;
+      mixer.SetClips({clip});
+      const auto out = RenderAll(mixer, speed.timeline_length() / kRate);
+      for (double mark = 3; mark < 20; mark += 4) {
+        const int from = int(speed.ToTimeline((mark - 1) * kRate));
+        const int end = int(speed.ToTimeline((mark + 0.9) * kRate));
+        int at = from;
+        while (at < end && std::abs(out[at * 2]) < 0.2) ++at;
+        const double late = (at - speed.ToTimeline(mark * kRate)) / kRate;
+        // A twentieth of a second of the source, or of the video.
+        const double slow = 1 / speed.SpeedAt(mark * kRate);
+        if (std::abs(late) > 0.05 * std::max(1.0, slow)) {
+          std::printf("mark %.0f at speed %.2f, keep %d: %.3f s late\n", mark,
+                      1 / slow, keep, late);
+          CHECK(false);
+        }
+      }
+    }
+  }
+}
+
+double BiggestStep(const std::vector<float>& x, double from, double to) {
+  double step = 0;
+  for (int i = int(from * kRate) + 1; i < int(to * kRate); ++i) {
+    step = std::max(step, double(std::abs(x[i * 2] - x[(i - 1) * 2])));
+  }
+  return step;
+}
+
+void TestNoClicksInCurvesAndBlocks(const std::string& tone) {
+  AudioClip clip = Clip("a", tone, 0, 0, 5);
+  clip.speed = SpeedMap(5 * kRate, {{0, 0.5}, {0.5, 3}, {1, 0.4}});
+  clip.keep_pitch = false;
+  clip.envelope = {{0, 1}, {kRate, 0.2f}, {2 * kRate, 1}};
+  const double length = clip.speed.timeline_length() / kRate;
+  AudioMixer small, large;
+  small.SetClips({clip});
+  large.SetClips({clip});
+  const auto a = RenderAll(small, length - 0.01, 64);
+  const auto b = RenderAll(large, length - 0.01, 4096);
+  for (size_t i = 0; i < a.size(); ++i) CHECK(a[i] == b[i]);
+  // The steepest a sine of 0.4 at 3 x 440 Hz can be.
+  CHECK(BiggestStep(a, 0, length - 0.02) < 0.4 * 2 * M_PI * 1320 / kRate * 1.02);
+}
+
+void TestTapeSeekMatchesPlayback(const std::string& tone) {
+  AudioClip clip = Clip("a", tone, 0, 0, 5, 1.7);
+  clip.keep_pitch = false;
+  AudioMixer a, b;
+  a.SetClips({clip});
+  b.SetClips({clip});
+  const auto whole = RenderAll(a, 2.5);
+  std::vector<float> part(1000 * 2);
+  b.Render(70001, part.data(), 1000);
+  for (int i = 0; i < 2000; ++i) CHECK(part[i] == whole[140002 + i]);
+}
+
+void TestEnvelope(const std::string& tone) {
+  AudioMixer mixer;
+  AudioClip clip = Clip("a", tone, 1, 0, 5);
+  clip.envelope = {{kRate, 1}, {2 * kRate, 0}, {3 * kRate, 0.5f}};
+  mixer.SetClips({clip});
+  const auto out = RenderAll(mixer, 6);
+  CHECK(std::abs(Db(Rms(out, 1.2, 1.9), 0.2828)) < 0.1);
+  CHECK(std::abs(Db(Rms(out, 2.49, 2.51), 0.2828 * 0.5)) < 0.5);
+  // Smooth, not straight: a quarter of the way it has fallen by only 0.156.
+  CHECK(std::abs(Db(Rms(out, 2.24, 2.26), 0.2828 * 0.844)) < 0.3);
+  CHECK(Rms(out, 2.995, 3.005) < 0.001);
+  CHECK(std::abs(Db(Rms(out, 4.2, 5.8), 0.1414)) < 0.1);
+}
+
+void TestLevelsMatchTheSettings(const std::string& tone) {
+  for (float gain : {0.05f, 0.25f, 0.7f, 1.0f, 2.0f}) {
+    AudioMixer mixer;
+    AudioClip clip = Clip("a", tone, 0, 0, 3);
+    clip.gain = gain;
+    clip.group = 2;
+    mixer.SetClips({clip});
+    const auto out = RenderAll(mixer, 2.9);
+    CHECK(std::abs(Db(Rms(out, 0.1, 2.8), 0.2828 * gain)) < 0.1);
+    float levels[trinity::kGroups];
+    mixer.Levels(levels);
+    CHECK_NEAR(levels[2], 0.2828 * gain, 0.05);
+    CHECK_NEAR(levels[0], 0, 1e-9);
+  }
+}
+
+void TestDuckAmount(const std::string& tone) {
+  for (float level : {0.0f, 0.1f, 0.5f, 1.0f}) {
+    AudioMixer mixer;
+    AudioClip music = Clip("music", tone, 0, 0, 5);
+    music.role = trinity::kDucked;
+    music.ducked_level = level;
+    AudioClip voice = Clip("voice", tone, 2, 0, 1);
+    voice.role = trinity::kLeading;
+    voice.gain = 0;
+    mixer.SetClips({music, voice});
+    CHECK_NEAR(Rms(RenderAll(mixer, 5), 2.1, 2.9), 0.2828 * level, 0.002);
+  }
+}
+
+// 0.4 at 300 % on a track at 200 %: 2.4, far over full scale.
+void TestLimiterIsClean() {
+  for (double frequency : {50.0, 440.0, 3000.0}) {
+    const auto path = WritePcm("trinity_loud.pcm", 4, [&](double t) {
+      return 0.4 * std::sin(2 * M_PI * frequency * t);
+    });
+    AudioMixer mixer;
+    AudioClip clip = Clip("a", path, 0, 0, 4);
+    clip.gain = 6;
+    mixer.SetClips({clip});
+    const auto out = RenderAll(mixer, 4);
+    double peak = 0;
+    for (float x : out) peak = std::max(peak, double(std::abs(x)));
+    CHECK(peak <= trinity::Limiter::kCeiling + 1e-4);
+    const double pure = Partial(out, frequency, 0.5, 3.5);
+    CHECK(Db(pure, trinity::Limiter::kCeiling / std::sqrt(2)) > -0.5);
+    // Overtones, which cutting off the tops would make.
+    for (int n : {2, 3, 5}) CHECK(Partial(out, frequency * n, 0.5, 3.5) < pure * 0.003);
+    // A steady sound stays steady.
+    for (double t = 0.5; t < 3.4; t += 0.1) {
+      CHECK(std::abs(Db(Rms(out, t, t + 0.1), pure)) < 0.2);
+    }
+  }
+}
+
+// A quiet pad under a loud drum: the pad must not jump up and down with it.
+void TestLimiterDoesNotPump() {
+  const auto drum = WritePcm("trinity_drum.pcm", 6, [](double t) {
+    const double beat = std::fmod(t, 0.5);
+    return t < 4 ? 0.95 * std::exp(-beat * 25) * std::sin(2 * M_PI * 60 * beat) : 0.0;
+  });
+  const auto pad = WritePcm("trinity_pad.pcm", 6, [](double t) {
+    return 0.1 * std::sin(2 * M_PI * 2000 * t);
+  });
+  AudioMixer mixer;
+  AudioClip hits = Clip("d", drum, 0, 0, 6);
+  hits.gain = 1.6f;
+  mixer.SetClips({hits, Clip("p", pad, 0, 0, 6)});
+  const auto out = RenderAll(mixer, 6);
+  double low = 1, high = 0;
+  for (double t = 1; t < 3.9; t += 0.05) {
+    const double level = Partial(out, 2000, t, t + 0.05);
+    low = std::min(low, level);
+    high = std::max(high, level);
+  }
+  CHECK(Db(high, low) < 3);
+  // And it comes back fully.
+  CHECK(std::abs(Db(Partial(out, 2000, 5.6, 5.9), 0.1 / std::sqrt(2))) < 0.3);
+}
+
 void TestMissingFile(const std::string& tone) {
   AudioMixer mixer;
   CHECK(mixer.SetClips({Clip("a", "/no/such/file", 0, 0, 1),
@@ -251,6 +493,17 @@ int main() {
   TestVolumeChangeWhilePlaying(tone);
   TestLoudMixStaysInRange(tone);
   TestMissingFile(tone);
+  TestSpeedWithoutKeepingPitch(tone);
+  TestTapeHasNoFoldedSound();
+  TestExtremeSpeedsStayStable(tone);
+  TestSoundStaysWithPicture();
+  TestNoClicksInCurvesAndBlocks(tone);
+  TestTapeSeekMatchesPlayback(tone);
+  TestEnvelope(tone);
+  TestLevelsMatchTheSettings(tone);
+  TestDuckAmount(tone);
+  TestLimiterIsClean();
+  TestLimiterDoesNotPump();
   std::printf(failures ? "mixer_test: %d checks failed\n"
                        : "mixer_test: all checks passed\n",
               failures);

@@ -24,8 +24,18 @@ class EditHistory<T>(maxSteps: Int = 40) {
         openKey = key
     }
 
+    /** The state before the run of changes that is going on with this [key], or null. */
+    fun startOf(key: Any): T? = if (openKey == key) steps.last else null
+
     fun endGesture() {
         openKey = null
+    }
+
+    /** The same, but a run that ended where it began leaves no step. Returns true in that case. */
+    fun endGesture(now: T): Boolean {
+        val isNothing = openKey != null && steps.dropIfSame(now)
+        openKey = null
+        return isNothing
     }
 
     fun undo(current: T): T? {

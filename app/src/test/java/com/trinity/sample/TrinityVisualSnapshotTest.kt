@@ -17,14 +17,12 @@ import com.trinity.sample.data.model.CanvasConfig
 import com.trinity.sample.data.model.CanvasScaleMode
 import com.trinity.sample.data.model.EditorSnapshot
 import com.trinity.sample.data.model.MediaClip
-import com.trinity.sample.data.model.MusicTrack
 import com.trinity.sample.data.model.ProjectDraft
 import com.trinity.sample.domain.engine.ItemKind
 import com.trinity.sample.domain.engine.ItemRef
 import com.trinity.sample.ui.screens.CanvasPanel
 import com.trinity.sample.ui.screens.EditorPanel
 import com.trinity.sample.ui.screens.ExportLayout
-import com.trinity.sample.ui.screens.MusicLayout
 import com.trinity.sample.ui.screens.ProjectsScreen
 import com.trinity.sample.ui.screens.SampleEditor
 import com.trinity.sample.ui.theme.TrinityTheme
@@ -131,7 +129,7 @@ class TrinityVisualSnapshotTest {
     @Test
     fun renderShapePanel() {
         composeRule.setContent {
-            SampleEditor(panel = EditorPanel.SHAPE) { CanvasPanel(CanvasConfig(), null, {}, {}, {}, { _, _ -> }) }
+            SampleEditor(panel = EditorPanel.SHAPE) { CanvasPanel(CanvasConfig(), null, {}, {}, {}, { _, _ -> }, {}) }
         }
         composeRule.onNodeWithTag("panel_done").assertIsDisplayed()
         saveRootPng("screen_editor_shape")
@@ -141,22 +139,10 @@ class TrinityVisualSnapshotTest {
     fun renderSaveScreen() {
         composeRule.setContent {
             TrinityTheme {
-                ExportLayout(StudioUiState(projectTitle = "Making chai"), null, {}, {}, {}, {}, {}, {}, {}, {})
+                ExportLayout(StudioUiState(projectTitle = "Making chai"), null, {}, {}, {}, {}, {}, {}, {}) {}
             }
         }
         composeRule.onNodeWithTag("start_export_button").assertIsDisplayed()
         saveRootPng("screen_save")
-    }
-
-    @Test
-    fun renderMusicScreen() {
-        val song = MusicTrack(id = "m", title = "Morning tabla", artist = "", path = "", durationMs = 62_000L)
-        composeRule.setContent {
-            TrinityTheme {
-                MusicLayout(listOf(song), "m", true, 9_000L, List(300) { it % 7 / 7f }, 0L..30_000L, {}, {}, {}, {}, { _, _ -> })
-            }
-        }
-        composeRule.onNodeWithTag("use_track_m").assertIsDisplayed()
-        saveRootPng("screen_music")
     }
 }

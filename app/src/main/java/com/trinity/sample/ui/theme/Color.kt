@@ -27,6 +27,11 @@ val TextPlum = Color(0xFFF57BD0)
 /** Music and voice. */
 val SoundAmber = Color(0xFFFFB93E)
 
+/** Effects and transitions. */
+val EffectViolet = Color(0xFFB794FF)
+/** Speed. */
+val SpeedSea = Color(0xFF5FE0CF)
+
 val DangerRed = Color(0xFFFF7381)
 val RecordRed = Color(0xFFFF4757)
 val SuccessGreen = Color(0xFF5FE3AE)

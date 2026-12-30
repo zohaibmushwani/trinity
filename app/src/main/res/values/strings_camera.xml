@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="camera_looks">Looks</string>
+    <string name="camera_effects">Effects</string>
+    <string name="camera_faces">Faces</string>
+    <string name="camera_settings">Settings</string>
+    <string name="camera_none">None</string>
+    <string name="camera_looks_done">Close looks</string>
+    <string name="camera_plain">Without looks</string>
+    <string name="camera_zoom">%1$s×</string>
+
+    <string name="camera_no_looks">Filters and effects do not work with the camera of this phone. You can still add them in the editor.</string>
+    <string name="camera_cut_short">The camera stopped early. What you recorded is kept.</string>
+    <string name="camera_too_short">That was too short to keep</string>
+    <string name="camera_storage_full">The phone is full. Make some room to record more.</string>
+    <string name="camera_video_full">The video is %1$s long already. Delete a clip, or choose a longer video under Settings.</string>
+    <string name="camera_no_mic_sound">No sound: another app is using the microphone</string>
+    <string name="camera_clip_deleted">Clip deleted</string>
+
+    <string name="camera_song_note">Plays while you record. Your clips stay in time with it.</string>
+    <string name="camera_song_change">Choose another song</string>
+    <string name="camera_song_remove">Remove song</string>
+    <string name="camera_song_removed">Song removed</string>
+    <string name="camera_song_mic">Record the microphone too</string>
+    <string name="camera_song_mic_note">Use headphones. Without them the song stays silent, so that it is not heard twice.</string>
+    <string name="camera_song_silent">The song stays silent while the microphone is on. With headphones you can hear it.</string>
+    <string name="camera_song_wait">Getting the song ready…</string>
+    <string name="camera_song_broken">This song cannot be played any more. Choose another one or remove it.</string>
+    <string name="camera_song_busy">A call or another app is using the sound. Try again when it is done.</string>
+    <string name="camera_song_stopped">The song was interrupted. What you recorded is kept.</string>
+
+    <string name="camera_allow_mic">Allow mic</string>
+    <string name="camera_allow_mic_settings">Allow the microphone in the phone’s settings, or your clips have no sound</string>
+    <string name="camera_open_settings">Open settings</string>
+    <string name="camera_blocked_permission_body">Allow the camera and the microphone for Trinity in the phone’s settings. What you record is saved on your phone.</string>
+    <string name="camera_busy_title">Another app is using the camera</string>
+    <string name="camera_busy_body">It comes back here when that app or the call is done.</string>
+    <string name="camera_blocked_title">The camera is turned off</string>
+    <string name="camera_blocked_body">The phone does not let any app use it now. Look for “Camera access” or “Do not disturb” in its settings.</string>
+    <string name="camera_broken_title">The camera does not start</string>
+    <string name="camera_broken_body">Try again. If that does not help, restart the phone.</string>
+    <string name="camera_try_again">Try again</string>
+</resources>

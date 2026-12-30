@@ -17,21 +17,6 @@ object Waveform {
         return (sqrt(sum / count) / 32768 * 3).toFloat().coerceAtMost(1f)
     }
 
-    /** Moments, in source milliseconds, where the sound jumps up the way a drum hit does. */
-    fun findBeats(levels: List<Float>, shortestGapMs: Long = 280L): List<Long> {
-        val rises = levels.indices.map { i -> if (i == 0) levels[0] else (levels[i] - levels[i - 1]).coerceAtLeast(0f) }
-        val beats = mutableListOf<Long>()
-        for (i in rises.indices) {
-            val near = rises.subList(maxOf(0, i - PER_SECOND), minOf(rises.size, i + PER_SECOND + 1))
-            val isTop = rises[i] >= (rises.getOrNull(i - 1) ?: 0f) && rises[i] > (rises.getOrNull(i + 1) ?: 0f)
-            val at = i * 1000L / PER_SECOND
-            if (isTop && rises[i] > 0.04f && rises[i] > near.average() * 2 && at - (beats.lastOrNull() ?: -shortestGapMs) >= shortestGapMs) {
-                beats += at
-            }
-        }
-        return beats
-    }
-
     /** The value at each of [count] evenly spaced places between two shares of the sound. */
     fun slice(levels: List<Float>, from: Float, to: Float, count: Int): List<Float> {
         if (levels.isEmpty() || count <= 0) return emptyList()

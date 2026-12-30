@@ -6,6 +6,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.opengl.GLES11Ext
 import android.opengl.GLES20
+import android.os.Build
 import android.os.Handler
 import android.os.SystemClock
 import android.view.Surface
@@ -44,6 +45,10 @@ internal class VideoSource(path: String, callbacks: Handler) : AutoCloseable {
         private set
     private var wasFed = false
 
+    /** How the pictures keep their light: 0 as screens do, [HLG] or [PQ]. The C++ compositor turns these into ordinary ones. */
+    var transfer = 0
+        private set
+
     init {
         val ids = IntArray(1)
         GLES20.glGenTextures(1, ids, 0)
@@ -58,18 +63,19 @@ internal class VideoSource(path: String, callbacks: Handler) : AutoCloseable {
         texture = SurfaceTexture(textureId)
         texture.setOnFrameAvailableListener({ arrived.release() }, callbacks)
         surface = Surface(texture)
-        var created: MediaCodec? = null
         try {
             extractor.setDataSource(path)
-            val track = extractor.findTrack("video/") ?: throw IOException("No video in $path")
+            val track = extractor.findVideo() ?: throw IOException("No video in $path")
             extractor.selectTrack(track)
             val format = extractor.getTrackFormat(track)
-            created = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
-            created.configure(format, surface, null, 0)
-            created.start()
-            codec = created
+            transfer = transferOf(format)
+            // Some decoders turn HDR into ordinary pictures themselves, and know best what their screen shows.
+            if (transfer != 0 && Build.VERSION.SDK_INT >= 31) {
+                format.setInteger(MediaFormat.KEY_COLOR_TRANSFER_REQUEST, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
+            }
+            codec = Decoders.open(format, surface)
+            if (transfer != 0 && Decoders.makesOrdinary(codec)) transfer = 0
         } catch (e: Exception) {
-            created?.release()
             releaseTexture()
             throw e
         }
@@ -177,10 +183,20 @@ internal class VideoSource(path: String, callbacks: Handler) : AutoCloseable {
         releaseTexture()
     }
 
-    private companion object {
+    companion object {
+        const val HLG = 1
+        const val PQ = 2
+
+        fun transferOf(format: MediaFormat): Int =
+            when (if (format.containsKey(MediaFormat.KEY_COLOR_TRANSFER)) format.getInteger(MediaFormat.KEY_COLOR_TRANSFER) else 0) {
+                MediaFormat.COLOR_TRANSFER_HLG -> HLG
+                MediaFormat.COLOR_TRANSFER_ST2084 -> PQ
+                else -> 0
+            }
+
         /** Beyond this it is faster to jump to a key frame than to decode everything between. */
-        const val JUMP_US = 1_500_000L
-        const val HOLD_MS = 40L
-        const val FRAME_WAIT_MS = 500L
+        private const val JUMP_US = 1_500_000L
+        private const val HOLD_MS = 40L
+        private const val FRAME_WAIT_MS = 500L
     }
 }

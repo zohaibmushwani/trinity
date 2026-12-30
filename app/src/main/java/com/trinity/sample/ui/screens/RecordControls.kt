@@ -1,9 +1,12 @@
 package com.trinity.sample.ui.screens
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -30,13 +33,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cameraswitch
 import androidx.compose.material.icons.rounded.FlashOff
 import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.PhotoFilter
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VideoLibrary
@@ -64,10 +67,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.datastore.preferences.core.edit
 import com.trinity.sample.R
+import com.trinity.sample.camera.Zoom
 import com.trinity.sample.data.model.CountdownOption
 import com.trinity.sample.data.model.ExportProfile
 import com.trinity.sample.data.model.FlashOption
@@ -76,6 +78,7 @@ import com.trinity.sample.data.model.VideoResolutionPreset
 import com.trinity.sample.data.repository.MediaUtils
 import com.trinity.sample.ui.components.BigButton
 import com.trinity.sample.ui.components.GlassButton
+import com.trinity.sample.ui.components.LineOfText
 import com.trinity.sample.ui.components.press
 import com.trinity.sample.ui.theme.Fill
 import com.trinity.sample.ui.theme.Ink
@@ -86,6 +89,8 @@ import com.trinity.sample.ui.theme.StudioBackground
 import com.trinity.sample.ui.theme.TextPrimary
 import com.trinity.sample.ui.theme.TextSecondary
 import com.trinity.sample.ui.viewmodel.StudioUiState
+import com.trinity.sample.ui.viewmodel.needsMicAnswer
+import com.trinity.sample.ui.viewmodel.wantsMic
 
 interface RecordActions {
     fun back()
@@ -93,22 +98,47 @@ interface RecordActions {
     fun flip()
     fun flash()
     fun timer()
-    fun filters()
+    fun looks()
     fun mic()
     fun settings()
     fun speed(speed: RecordSpeed)
     fun import()
     fun deleteLast()
+    fun undoDelete()
     fun edit()
     fun shutter()
 }
 
-/** Everything over the camera picture. While recording only the stop button and the time stay. */
+/** What the controls need to know of the camera, beside the project. */
+data class RecordView(
+    val canRecord: Boolean = true,
+    val isRecording: Boolean = false,
+    val isCountingDown: Boolean = false,
+    /** Length on the timeline of the clip that is being recorded. */
+    val activeMs: Long = 0L,
+    /** False on a phone that cannot draw them live. */
+    val hasLooks: Boolean = true,
+    val isLookOn: Boolean = false,
+    /** The looks are open and need the room. */
+    val isTrayOpen: Boolean = false,
+    val hasLight: Boolean = true,
+    val canFlip: Boolean = true,
+    val mayUseMic: Boolean = true,
+    /** A song plays along in the next clip. */
+    val hasSong: Boolean = false,
+    /** The recording should have sound, but another app has the microphone. */
+    val isSilenced: Boolean = false,
+    val canUndoDelete: Boolean = false
+)
+
+/** Everything over the camera picture. While recording only the stop button, the time and the looks stay. */
 @Composable
-fun RecordControls(
-    state: StudioUiState, isRecording: Boolean, isCountingDown: Boolean, activeRecordingMs: Long, canRecord: Boolean, actions: RecordActions
-) {
-    val isIdle = !isRecording && !isCountingDown
+fun RecordControls(state: StudioUiState, view: RecordView, actions: RecordActions, tray: @Composable () -> Unit = {}) {
+    val canRecord = view.canRecord
+    val isRecording = view.isRecording
+    val isIdle = !isRecording && !view.isCountingDown
+    // While recording the tray is a strip above the stop button; before, it takes the place of everything below.
+    val isTrayAlone = view.isTrayOpen && !isRecording
     Box(Modifier.fillMaxSize()) {
         if (canRecord) {
             Box(Modifier.fillMaxWidth().height(140.dp).background(Brush.verticalGradient(listOf(StudioBackground.copy(alpha = 0.7f), Color.Transparent))))
@@ -125,22 +155,25 @@ fun RecordControls(
                         WhenIdle(isIdle && canRecord) { SoundPill(state.selectedMusic?.title, actions::music) }
                     }
                     if (canRecord) Text(
-                        MediaUtils.formatCompactDuration(state.totalDurationMs + activeRecordingMs) + " / " +
+                        MediaUtils.formatCompactDuration(state.totalDurationMs + view.activeMs) + " / " +
                             MediaUtils.formatCompactDuration(state.exportProfile.maxRecordDurationMs),
                         style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Ltr), color = Color.White, maxLines = 1,
                         modifier = Modifier.background(if (isRecording) RecordRed else Smoke, CircleShape).padding(horizontal = 12.dp, vertical = 8.dp)
                     )
                 }
+                if (view.isSilenced) Notice(stringResource(R.string.camera_no_mic_sound), Modifier.align(Alignment.CenterHorizontally))
             }
             if (canRecord) {
-                WhenIdle(isIdle, Modifier.align(Alignment.CenterEnd)) { Rail(state, actions) }
+                WhenIdle(isIdle && !view.isTrayOpen, Modifier.align(Alignment.CenterEnd)) { Rail(state, view, actions) }
             }
-            Column(
+            if (!isTrayAlone) Column(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (view.canUndoDelete && isIdle) UndoPill(actions::undoDelete)
                 if (canRecord) {
                     WhenIdle(isIdle) { Speeds(state.recordSpeed, actions::speed) }
+                    if (view.isTrayOpen) tray()
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -148,9 +181,14 @@ fun RecordControls(
                             CameraButton(Icons.Rounded.VideoLibrary, stringResource(R.string.cd_import_video), "import_video_button", actions::import)
                         } else if (isIdle && state.clips.isNotEmpty()) {
                             CameraButton(Icons.AutoMirrored.Rounded.Backspace, stringResource(R.string.cd_delete_segment), "delete_last_clip_button", actions::deleteLast)
+                        } else if (isRecording && view.hasLooks) {
+                            GlassButton(
+                                Icons.Rounded.AutoAwesome, stringResource(R.string.camera_looks), actions::looks, Modifier.testTag("looks_button_recording"),
+                                active = view.isTrayOpen, fill = Smoke, side = 52.dp
+                            )
                         }
                     }
-                    if (canRecord) Shutter(state, isRecording, activeRecordingMs, actions::shutter)
+                    if (canRecord) Shutter(state, isRecording, view.activeMs, actions::shutter)
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                         if (isIdle && state.clips.isNotEmpty()) {
                             BigButton(stringResource(R.string.label_edit), actions::edit, Modifier.testTag("open_editor_button"), height = 52.dp)
@@ -159,7 +197,26 @@ fun RecordControls(
                 }
             }
         }
+        AnimatedVisibility(
+            isTrayAlone, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()
+        ) { tray() }
     }
+}
+
+@Composable
+private fun Notice(text: String, modifier: Modifier) = Text(
+    text, style = MaterialTheme.typography.labelMedium, color = Ink, textAlign = TextAlign.Center,
+    modifier = modifier.background(Color.White, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 8.dp)
+)
+
+@Composable
+private fun UndoPill(onUndo: () -> Unit) = Row(
+    Modifier.clip(CircleShape).background(Color.White).clickable(role = Role.Button, onClick = onUndo).heightIn(min = 48.dp)
+        .padding(horizontal = 20.dp).testTag("undo_delete"),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+) {
+    Text(stringResource(R.string.camera_clip_deleted), style = MaterialTheme.typography.bodyMedium, color = Ink)
+    Text(stringResource(R.string.undo), style = MaterialTheme.typography.labelLarge, color = Ink)
 }
 
 @Composable
@@ -174,19 +231,16 @@ private fun CameraButton(icon: ImageVector, label: String, tag: String, onClick:
 private fun SoundPill(title: String?, onClick: () -> Unit) {
     Row(
         Modifier.heightIn(min = 48.dp).clip(CircleShape).background(Smoke).clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 20.dp).testTag("music_pill_button"),
+            .padding(horizontal = 12.dp).testTag("music_pill_button"),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Icon(Icons.Rounded.MusicNote, null, tint = Color.White, modifier = Modifier.size(20.dp))
-        Text(
-            title ?: stringResource(R.string.sound_add_music), style = MaterialTheme.typography.labelLarge, color = Color.White,
-            maxLines = 1, overflow = TextOverflow.Ellipsis
-        )
+        LineOfText(title ?: stringResource(R.string.sound_add_music), MaterialTheme.typography.labelLarge)
     }
 }
 
 @Composable
-private fun Rail(state: StudioUiState, actions: RecordActions) {
+private fun Rail(state: StudioUiState, view: RecordView, actions: RecordActions) {
     // It scrolls on a short phone or with large text, clear of the controls above and below.
     Column(
         Modifier.padding(top = 80.dp, bottom = 172.dp, end = 4.dp).verticalScroll(rememberScrollState()),
@@ -194,18 +248,23 @@ private fun Rail(state: StudioUiState, actions: RecordActions) {
     ) {
         val hasFlash = state.flashOption != FlashOption.OFF
         val hasTimer = state.countdownOption != CountdownOption.OFF
-        RailTool(Icons.Rounded.Cameraswitch, stringResource(R.string.label_flip), "flip_camera_button", onClick = actions::flip)
-        RailTool(if (hasFlash) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff, stringResource(R.string.label_light), "flash_button", hasFlash, actions::flash)
+        if (view.hasLooks) RailTool(Icons.Rounded.AutoAwesome, stringResource(R.string.camera_looks), "looks_button", view.isLookOn, actions::looks)
+        if (view.canFlip) RailTool(Icons.Rounded.Cameraswitch, stringResource(R.string.label_flip), "flip_camera_button", onClick = actions::flip)
+        // The front camera of most phones has no light of its own.
+        if (view.hasLight) RailTool(if (hasFlash) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff, stringResource(R.string.label_light), "flash_button", hasFlash, actions::flash)
         RailTool(
             Icons.Rounded.Timer, if (hasTimer) stringResource(R.string.seconds_short, state.countdownOption.seconds) else stringResource(R.string.cd_timer),
             "timer_button", hasTimer, actions::timer
         )
-        RailTool(Icons.Rounded.PhotoFilter, stringResource(R.string.label_filters), "filters_button", state.selectedFilterId != "original", actions::filters)
+        val isWanted = state.wantsMic(view.hasSong)
+        val isSilent = !isWanted || !view.mayUseMic
+        val needsAnswer = state.needsMicAnswer(view.hasSong, view.mayUseMic)
         RailTool(
-            if (state.isMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic, stringResource(if (state.isMuted) R.string.label_muted else R.string.label_mic),
-            "mute_button", state.isMuted, actions::mic
+            if (isSilent) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+            stringResource(if (needsAnswer) R.string.camera_allow_mic else if (isSilent) R.string.label_muted else R.string.label_mic),
+            "mute_button", isSilent && (needsAnswer || !view.hasSong), actions::mic
         )
-        RailTool(Icons.Rounded.Tune, stringResource(R.string.label_config), "config_button", onClick = actions::settings)
+        RailTool(Icons.Rounded.Tune, stringResource(R.string.camera_settings), "config_button", onClick = actions::settings)
     }
 }
 
@@ -275,9 +334,20 @@ fun BoxScope.Countdown(seconds: Int) {
     }
 }
 
-/** Shown in place of the camera picture until the phone allows the camera, or when it has none. */
+/** Why there is no camera picture, and what helps. */
+enum class CameraNeed(@StringRes val title: Int, @StringRes val body: Int, @StringRes val action: Int?) {
+    PERMISSION(R.string.label_camera_permission_title, R.string.label_camera_permission_body, R.string.action_grant_camera),
+    /** Android does not ask again after two refusals. */
+    PERMISSION_IN_SETTINGS(R.string.label_camera_permission_title, R.string.camera_blocked_permission_body, R.string.camera_open_settings),
+    BUSY(R.string.camera_busy_title, R.string.camera_busy_body, R.string.camera_try_again),
+    BLOCKED(R.string.camera_blocked_title, R.string.camera_blocked_body, R.string.camera_try_again),
+    BROKEN(R.string.camera_broken_title, R.string.camera_broken_body, R.string.camera_try_again),
+    MISSING(R.string.label_camera_unavailable, R.string.label_camera_unavailable_body, null)
+}
+
+/** Shown in place of the camera picture while there is none. */
 @Composable
-fun BoxScope.CameraNeeded(isMissing: Boolean, onAllow: () -> Unit, onImport: () -> Unit) {
+fun BoxScope.CameraNeeded(need: CameraNeed, onHelp: () -> Unit, onImport: () -> Unit) {
     Column(
         Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 32.dp, vertical = 96.dp).verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -285,33 +355,28 @@ fun BoxScope.CameraNeeded(isMissing: Boolean, onAllow: () -> Unit, onImport: () 
         Box(Modifier.size(88.dp).background(RecordRed, CircleShape), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.Videocam, null, tint = Color.White, modifier = Modifier.size(44.dp))
         }
-        Text(
-            stringResource(if (isMissing) R.string.label_camera_unavailable else R.string.label_camera_permission_title),
-            style = MaterialTheme.typography.headlineMedium, color = Color.White, textAlign = TextAlign.Center
-        )
-        Text(
-            stringResource(if (isMissing) R.string.label_camera_unavailable_body else R.string.label_camera_permission_body),
-            style = MaterialTheme.typography.bodyLarge, color = TextSecondary, textAlign = TextAlign.Center
-        )
+        Text(stringResource(need.title), style = MaterialTheme.typography.headlineMedium, color = Color.White, textAlign = TextAlign.Center)
+        Text(stringResource(need.body), style = MaterialTheme.typography.bodyLarge, color = TextSecondary, textAlign = TextAlign.Center)
         Spacer(Modifier.height(4.dp))
-        if (!isMissing) BigButton(stringResource(R.string.action_grant_camera), onAllow, Modifier.fillMaxWidth().testTag("grant_camera_button"))
+        need.action?.let { BigButton(stringResource(it), onHelp, Modifier.fillMaxWidth().testTag("grant_camera_button")) }
         BigButton(
             stringResource(R.string.action_import_library), onImport, Modifier.fillMaxWidth().testTag("import_video_card_button"),
-            Icons.Rounded.VideoLibrary, if (isMissing) Fill.Sun else Fill.Clear
+            Icons.Rounded.VideoLibrary, if (need.action == null) Fill.Sun else Fill.Clear
         )
     }
 }
 
 @Composable
 fun RecordSettings(
-    state: StudioUiState, onGrid: () -> Unit, onZoom: (Float) -> Unit, onExposure: (Float) -> Unit, onProfile: ((ExportProfile) -> ExportProfile) -> Unit
+    state: StudioUiState, zoom: Float, zoomRange: ClosedFloatingPointRange<Float>, onGrid: () -> Unit, onZoom: (Float) -> Unit, onExposure: (Float) -> Unit, onProfile: ((ExportProfile) -> ExportProfile) -> Unit
 ) {
     val profile = state.exportProfile
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SheetTitle(stringResource(R.string.label_config_title))
-        StudioLabeledSlider(
-            stringResource(R.string.label_zoom), state.zoomFraction, 0f..1f, stringResource(R.string.percent, (state.zoomFraction * 100).toInt()), SoundAmber, onValueChange = onZoom
-        )
+        if (zoomRange.endInclusive > zoomRange.start) StudioLabeledSlider(
+            stringResource(R.string.label_zoom), Zoom.share(zoom, zoomRange.start, zoomRange.endInclusive), 0f..1f,
+            stringResource(R.string.camera_zoom, Zoom.label(zoom)), SoundAmber, Zoom.share(1f, zoomRange.start, zoomRange.endInclusive)
+        ) { onZoom(Zoom.ratio(it, zoomRange.start, zoomRange.endInclusive)) }
         StudioLabeledSlider(
             stringResource(R.string.label_exposure), state.exposureFraction, 0f..1f, signed((state.exposureFraction - 0.5f) * 200), SoundAmber, 0.5f, onExposure
         )
@@ -328,7 +393,7 @@ fun RecordSettings(
             }
         }
         Choices(stringResource(R.string.label_export_settings)) {
-            VideoResolutionPreset.entries.forEach { preset ->
+            (VideoResolutionPreset.entries - VideoResolutionPreset.UHD_2160P).forEach { preset ->
                 SelectablePill(preset.label, profile.resolution == preset) { onProfile { it.copy(resolution = preset) } }
             }
         }

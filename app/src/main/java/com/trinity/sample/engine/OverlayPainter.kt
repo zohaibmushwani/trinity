@@ -10,18 +10,35 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import com.trinity.sample.data.model.TextStylePreset
 import kotlin.math.ceil
+import kotlin.math.sqrt
 
-/** Draws titles, captions and stickers. The editor also uses it to know how big they are. */
+/**
+ * Draws titles, captions and stickers. The editor also uses it to know how big they are.
+ * A text with a look is drawn by [LookPainter], a drawn sticker by [ShapePainter], and the rest
+ * here, exactly as in projects made before looks.
+ */
 object OverlayPainter {
-    private class Plan(val layout: StaticLayout, val width: Int, val height: Int, val padX: Float, val padY: Float)
+    private class Plan(val layout: StaticLayout, val width: Int, val height: Int, val padX: Float, val padY: Float, val marks: Marks)
 
-    /** Size in pixels on a canvas of the given size. */
-    fun measure(picture: Picture.Text, canvasW: Int, canvasH: Int): Pair<Int, Int> =
-        plan(picture, canvasW, canvasH).let { it.width to it.height }
+    /** Taller titles of older projects than this many canvases could not be drawn by the graphics chip. */
+    private const val MOST_CANVASES = 2
+
+    /**
+     * Size in pixels on a canvas of the given size, for the frame around it and for touches. The
+     * bitmap of [paint] has the same middle; it can be larger, by the same on all sides, for a glow or a shadow.
+     */
+    fun measure(picture: Picture.Text, canvasW: Int, canvasH: Int): Pair<Int, Int> {
+        ShapePainter.find(picture)?.let { return ShapePainter.measure(it, picture.size, canvasW, canvasH) }
+        picture.look?.let { return LookPainter.measure(picture, it, canvasW, canvasH) }
+        return plan(picture, canvasW, canvasH).let { it.width to it.height }
+    }
 
     fun paint(picture: Picture.Text, canvasW: Int, canvasH: Int): Bitmap {
+        ShapePainter.find(picture)?.let { return ShapePainter.paint(it, picture.size, Scene.parseColor(picture.color), canvasW, canvasH) }
+        picture.look?.let { return LookPainter.paint(picture, it, canvasW, canvasH) }
         val plan = plan(picture, canvasW, canvasH)
         val bitmap = Bitmap.createBitmap(plan.width, plan.height, Bitmap.Config.ARGB_8888)
+        if (picture.letters <= 0) return bitmap
         val canvas = Canvas(bitmap)
         val letters = plan.layout.paint
         val size = letters.textSize
@@ -39,25 +56,41 @@ object OverlayPainter {
                 letters.strokeWidth = size * 0.12f
                 letters.strokeJoin = Paint.Join.ROUND
                 letters.color = Color.BLACK
-                plan.layout.draw(canvas)
+                plan.marks.draw(canvas)
                 letters.style = Paint.Style.FILL
                 letters.color = color
             }
             TextStylePreset.NEON -> {
                 letters.setShadowLayer(size * 0.35f, 0f, 0f, color)
                 letters.color = color
-                plan.layout.draw(canvas)
+                plan.marks.draw(canvas)
                 letters.clearShadowLayer()
                 letters.color = Color.WHITE
             }
             else -> Unit
         }
-        plan.layout.draw(canvas)
+        plan.marks.isFilling = true
+        plan.marks.draw(canvas)
         return bitmap
     }
 
     private fun plan(picture: Picture.Text, canvasW: Int, canvasH: Int): Plan {
-        val size = minOf(canvasW, canvasH) * picture.size
+        val plan = plan(picture, canvasW, 1f, minOf(canvasW, canvasH))
+        val most = canvasH * MOST_CANVASES
+        if (plan.height <= most) return plan
+        // Half the letter size takes about a quarter of the height.
+        var share = 1f
+        var smaller = plan
+        repeat(12) {
+            if (smaller.height <= most) return smaller
+            share *= sqrt(most.toFloat() / smaller.height) * 0.98f
+            smaller = plan(picture, canvasW, share, minOf(canvasW, canvasH))
+        }
+        return smaller
+    }
+
+    private fun plan(picture: Picture.Text, canvasW: Int, share: Float, side: Int): Plan {
+        val size = side * picture.size * share
         val letters = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = size
             color = Scene.parseColor(picture.color)
@@ -68,10 +101,13 @@ object OverlayPainter {
         val longest = picture.text.split('\n').maxOf { Layout.getDesiredWidth(it, letters) }
         val room = canvasW * 0.94f - padX * 2
         val width = ceil(minOf(longest, room)).toInt().coerceAtLeast(1)
-        val layout = StaticLayout.Builder.obtain(picture.text, 0, picture.text.length, letters, width)
-            .setAlignment(Layout.Alignment.ALIGN_CENTER)
-            .setIncludePad(false)
-            .build()
-        return Plan(layout, ceil(width + padX * 2).toInt(), ceil(layout.height + padY * 2).toInt(), padX, padY)
+        val marks = Marks(picture, picture.text, picture.letters)
+        val layout = marks.lay { text ->
+            StaticLayout.Builder.obtain(text, 0, text.length, letters, width)
+                .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                .setIncludePad(false)
+                .build()
+        }
+        return Plan(layout, ceil(width + padX * 2).toInt(), ceil(layout.height + padY * 2).toInt(), padX, padY, marks)
     }
 }

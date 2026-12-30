@@ -5,6 +5,7 @@ import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import com.trinity.sample.data.repository.SoundSource
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
@@ -18,81 +19,170 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/** What came of reading the sound of a media file. */
+sealed interface DecodedSound {
+    /** Raw sound in the file at [path]. */
+    data class Ready(val path: String) : DecodedSound
+    /** The file was read, and there is nothing to hear in it. */
+    data object None : DecodedSound
+    /** There may be sound, but it could not be read, or the phone is full. */
+    data class Failed(val isPhoneFull: Boolean) : DecodedSound
+}
+
 /**
  * Decoded sound of media files, kept on disk as raw 48 kHz stereo so that the mixer can read
  * any part at once. The files can be made again, so they live in the cache folder.
  */
-class PcmCache(context: Context) {
+class PcmCache(private val context: Context, private val mostBytes: Long = 800L * 1024 * 1024) {
     private val dir = File(context.cacheDir, "pcm")
     private val lock = Mutex()
+    /** Media files whose sound must stay, and for how many users. */
+    private val held = HashMap<String, Int>()
+
+    /** Lets a test do without the decoders of a phone. */
+    internal var decoder: suspend (SoundSource, OutputStream) -> Unit = ::decode
 
     /** Path of the decoded sound, or null if the file has no sound that can be read. */
-    suspend fun pcm(mediaPath: String): String? = withContext(Dispatchers.IO) {
+    suspend fun pcm(mediaPath: String): String? = (sound(mediaPath) as? DecodedSound.Ready)?.path
+
+    /** Until this is closed, the sound of these files is not deleted to make room for others. */
+    fun hold(mediaPaths: Collection<String>): AutoCloseable {
+        val paths = mediaPaths.toSet()
+        synchronized(held) { paths.forEach { held[it] = (held[it] ?: 0) + 1 } }
+        return AutoCloseable {
+            synchronized(held) {
+                paths.forEach { path -> held[path]?.let { if (it > 1) held[path] = it - 1 else held -= path } }
+            }
+        }
+    }
+
+    /** Free space that [sound] needs for a file of this length. Nothing if it is decoded already or has no sound. */
+    suspend fun spaceNeeded(mediaPath: String, durationMs: Long): Long = withContext(Dispatchers.IO) {
+        if (fileFor(File(mediaPath)).exists() || !mayHaveSound(mediaPath)) 0L else SizeEstimate.decodedSound(durationMs)
+    }
+
+    private fun mayHaveSound(mediaPath: String): Boolean {
+        val extractor = MediaExtractor()
+        return try {
+            extractor.setDataSource(mediaPath)
+            extractor.findSound() != null
+        } catch (_: Exception) {
+            true
+        } finally {
+            extractor.release()
+        }
+    }
+
+    private fun fileFor(media: File) =
+        File(dir, "v3_${media.path.hashCode().toUInt().toString(16)}_${media.length()}_${media.lastModified()}.pcm")
+
+    /** Decodes the sound of a file, unless that was done before. */
+    suspend fun sound(mediaPath: String): DecodedSound = withContext(Dispatchers.IO) {
         val media = File(mediaPath)
-        if (!media.exists()) return@withContext null
-        val key = "v3_${mediaPath.hashCode().toUInt().toString(16)}_${media.length()}_${media.lastModified()}"
-        val out = File(dir, "$key.pcm")
+        if (!media.exists()) return@withContext DecodedSound.Failed(isPhoneFull = false)
+        val out = fileFor(media)
         // One at a time: phones have few decoders and the video needs them too.
         lock.withLock {
             if (!out.exists()) {
                 dir.mkdirs()
                 makeRoom()
-                val part = File(dir, "$key.part")
+                val part = File(dir, "${out.nameWithoutExtension}.part")
                 try {
-                    part.outputStream().buffered(1 shl 16).use { decode(mediaPath, it) }
+                    part.outputStream().buffered(1 shl 16).use { decoder(SoundSource.Stored(mediaPath), it) }
                     if (!part.renameTo(out)) throw IOException("Could not store decoded sound")
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
-                    return@withContext null
+                } catch (e: Exception) {
+                    return@withContext DecodedSound.Failed(isPhoneFull = "No space left" in e.message.orEmpty())
                 } finally {
                     part.delete()
                 }
             }
             out.setLastModified(System.currentTimeMillis())
         }
-        if (out.length() > 0) out.path else null
+        if (out.length() > 0) DecodedSound.Ready(out.path) else DecodedSound.None
+    }
+
+    /** Beats of a song in milliseconds. See [BeatFinder]. */
+    suspend fun beats(mediaPath: String): List<Long> = withContext(Dispatchers.Default) {
+        val path = pcm(mediaPath) ?: return@withContext emptyList()
+        File(path).inputStream().buffered(1 shl 16).use { input -> BeatFinder.find(input) { ensureActive() } }
     }
 
     /** Loudness of the whole file for drawing it. See [Waveform]. */
     suspend fun levels(mediaPath: String): List<Float> = withContext(Dispatchers.IO) {
         val path = pcm(mediaPath) ?: return@withContext emptyList()
-        val bytes = ByteArray(Waveform.WINDOW_FRAMES * SoundMixer.CHANNELS * 2)
-        val samples = ShortArray(bytes.size / 2)
-        val levels = mutableListOf<Float>()
+        val meter = LevelMeter { }
+        val buffer = ByteArray(1 shl 16)
         File(path).inputStream().use { input ->
             while (true) {
                 coroutineContext.ensureActive()
-                var filled = 0
-                while (filled < bytes.size) {
-                    val n = input.read(bytes, filled, bytes.size - filled)
-                    if (n < 0) break
-                    filled += n
-                }
-                if (filled == 0) break
-                ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(samples)
-                levels += Waveform.level(samples, filled / 2)
+                val n = input.read(buffer)
+                if (n < 0) break
+                meter.write(buffer, 0, n)
             }
         }
-        levels
+        meter.finish()
+    }
+
+    /** The same for a sound that is only listened to. It writes nothing, and tells [onPart] what it has so far. */
+    suspend fun levels(source: SoundSource, onPart: (List<Float>) -> Unit): List<Float> = withContext(Dispatchers.IO) {
+        val meter = LevelMeter(onPart)
+        runCatching { decode(source, meter) }.onFailure { if (it is CancellationException) throw it }
+        meter.finish()
+    }
+
+    /** Takes sound in pieces of any size and keeps only its loudness. */
+    internal class LevelMeter(private val onPart: (List<Float>) -> Unit) : OutputStream() {
+        private val bytes = ByteArray(Waveform.WINDOW_FRAMES * SoundMixer.CHANNELS * 2)
+        private val samples = ShortArray(bytes.size / 2)
+        private val levels = mutableListOf<Float>()
+        private var filled = 0
+
+        override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            var at = off
+            while (at < off + len) {
+                val n = minOf(bytes.size - filled, off + len - at)
+                System.arraycopy(b, at, bytes, filled, n)
+                filled += n
+                at += n
+                if (filled < bytes.size) return
+                add()
+                if (levels.size % (Waveform.PER_SECOND * 10) == 0) onPart(levels.toList())
+            }
+        }
+
+        fun finish(): List<Float> {
+            if (filled > 0) add()
+            return levels
+        }
+
+        private fun add() {
+            ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(samples)
+            levels += Waveform.level(samples, filled / 2)
+            filled = 0
+        }
     }
 
     private fun makeRoom() {
         val files = dir.listFiles()?.sortedByDescending { it.lastModified() } ?: return
+        val needed = synchronized(held) { held.keys.map { fileFor(File(it)) }.toSet() }
         var used = 0L
         files.forEach {
             used += it.length()
             // Deleting a file the mixer has open is safe: it keeps its view of the data.
-            if (used > MAX_BYTES) it.delete()
+            if (used > mostBytes && it !in needed) it.delete()
         }
     }
 
-    private suspend fun decode(path: String, out: OutputStream) {
+    private suspend fun decode(source: SoundSource, out: OutputStream) {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
-            extractor.setDataSource(path)
-            val track = extractor.findTrack("audio/") ?: return
+            source.openIn(context, extractor)
+            val track = extractor.findSound() ?: return
             extractor.selectTrack(track)
             val firstSampleUs = extractor.sampleTime
             val format = extractor.getTrackFormat(track)
@@ -100,9 +190,7 @@ class PcmCache(context: Context) {
                 val delay = SoundDelay.fileDelay(format.getInteger(ENCODER_DELAY), format.getInteger(MediaFormat.KEY_SAMPLE_RATE))
                 format.setInteger(ENCODER_DELAY, delay)
             }
-            codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
-            codec.configure(format, null, null, 0)
-            codec.start()
+            codec = Decoders.open(format, null)
             val info = MediaCodec.BufferInfo()
             var resampler: Resampler? = null
             var channels = 2
@@ -158,12 +246,7 @@ class PcmCache(context: Context) {
     private companion object {
         /** MediaFormat.KEY_ENCODER_DELAY, which has a name only since Android 11. */
         const val ENCODER_DELAY = "encoder-delay"
-        const val MAX_BYTES = 800L * 1024 * 1024
     }
-}
-
-internal fun MediaExtractor.findTrack(mimePrefix: String): Int? = (0 until trackCount).firstOrNull {
-    getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith(mimePrefix) == true
 }
 
 internal enum class Fed { NO_ROOM, SENT, ENDED }

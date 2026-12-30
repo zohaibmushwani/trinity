@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Why a video was not saved. The name is that of a clip, sound, picture or filter. -->
+    <string name="engine_sound_unreadable">The sound of “%1$s” could not be read, so the video was not saved. Try again, or mute it to save without this sound.</string>
+    <string name="engine_picture_unreadable">“%1$s” could not be shown, so the video was not saved. Close other apps and try again, or take it out of the project.</string>
+    <!-- Used in place of the name -->
+    <string name="engine_background_picture">Background picture</string>
+    <string name="imported_video">Video</string>
+    <string name="imported_sound">Sound</string>
+</resources>

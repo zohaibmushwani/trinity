@@ -15,9 +15,12 @@ internal object NativeEngine {
     external fun mixerCreate(): Long
     external fun mixerDestroy(handle: Long)
     external fun mixerSetClips(
-        handle: Long, ids: Array<String>, paths: Array<String>, numbers: DoubleArray, speeds: Array<FloatArray>
+        handle: Long, ids: Array<String>, paths: Array<String>, numbers: DoubleArray, speeds: Array<FloatArray>,
+        envelopes: Array<FloatArray>
     ): Int
     external fun mixerRender(handle: Long, position: Long, out: ShortArray, frames: Int)
+
+    external fun mixerLevels(handle: Long, out: FloatArray)
 
     external fun compositorCreate(): Long
     external fun compositorInit(handle: Long, external: Boolean): String?

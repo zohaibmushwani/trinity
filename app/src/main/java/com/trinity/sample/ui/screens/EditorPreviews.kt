@@ -1,6 +1,7 @@
 package com.trinity.sample.ui.screens
 
-import com.trinity.sample.ui.components.Lane
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -8,6 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.tooling.preview.Preview
 import com.trinity.sample.data.model.EditorSnapshot
 import com.trinity.sample.data.model.MediaClip
@@ -16,6 +19,7 @@ import com.trinity.sample.data.model.SoundKind
 import com.trinity.sample.data.model.TextOverlayItem
 import com.trinity.sample.domain.engine.ItemKind
 import com.trinity.sample.domain.engine.ItemRef
+import com.trinity.sample.ui.components.Lane
 import com.trinity.sample.ui.components.Timeline
 import com.trinity.sample.ui.components.TimelineActions
 import com.trinity.sample.ui.components.TimelineState
@@ -61,19 +65,26 @@ internal fun SampleEditor(
     selection: ItemRef? = null,
     panel: EditorPanel? = null,
     menu: ToolMenu = if (selection == null) ToolMenu.MAIN else ToolMenu.CLIP,
+    frame: Bitmap? = null,
+    isFull: Boolean = false,
+    positionMs: Long = 8600L,
+    state: TimelineState? = null,
     panelContent: @Composable (EditorPanel) -> Unit = {}
 ) {
-    val position = remember { mutableLongStateOf(if (project.clips.isEmpty()) 0L else 8600L) }
-    val timeline = remember { TimelineState(NoActions) }
+    val position = remember { mutableLongStateOf(if (project.clips.isEmpty()) 0L else positionMs) }
+    val timeline = remember { state ?: TimelineState(NoActions) }
     TrinityTheme {
         EditorLayout(
             state = StudioUiState(project = project, selection = selection, projectTitle = "Making chai", canUndo = true),
-            position = position, isPlaying = false, picture = null, panel = panel,
+            position = position, isPlaying = false, picture = frame, isFull = isFull, panel = panel,
             onOpenPanel = {}, onBack = {}, onSave = {}, onRename = {}, onPlayPause = {}, onUndo = {}, onRedo = {}, menu = menu, onCloseMenu = {}, onTool = {},
-            preview = { Box(Modifier.fillMaxSize().background(SoundAmber)) },
+            preview = {
+                if (frame == null) Box(Modifier.fillMaxSize().background(SoundAmber))
+                else Image(frame.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            },
             timeline = { modifier ->
                 Timeline(
-                    project, selection, { position.longValue }, timeline, NoActions,
+                    project, selection, { position.longValue }, timeline, timeline.actions,
                     { List(1200) { i -> 0.3f + 0.6f * abs(sin(i * 0.7f)) } }, modifier
                 )
             },

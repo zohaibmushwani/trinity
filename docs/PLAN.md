@@ -1,6 +1,6 @@
 # Trinity editor plan
 
-Status: approved on 2026-12-27; stage 1 is partly built and coding is on hold. To restart, read [RESTART.md](RESTART.md) first.
+Status on 2026-12-30: all 8 stages are in the code. What was tested, and how, is in [REPORT.md](REPORT.md). The sections below are the plan as it was approved on 2026-12-27.
 
 The work is on the Compose editor added in commit `c224e2f`. The older sample app is in `legacy/` and is not being developed.
 
@@ -117,7 +117,7 @@ Small models handle small, checkable work such as moving text into string resour
 - Apps must target Android 16 (API 36) from [31 August 2026](https://developer.android.com/google/play/requirements/target-sdk). This app already does.
 - From 1 February 2027, updates must support [16 KB memory pages](https://developer.android.com/guide/practices/page-sizes?hl=en). The new engine is built for this from the start.
 - The oldest supported version stays Android 7 (API 24), which covers [about 99.4% of devices](https://composables.com/android-distribution-chart.md).
-- The bundled songs `douyin_quanjiwu.mp3` and `test.mp3` have no recorded licence here. They are replaced or removed before publishing.
+- All music and effects in the app are made by `tools/make_sounds.py` and are under this repository's licence. `test.mp3`, in the old library, has no recorded licence and must not be published.
 
 ## Risks
 

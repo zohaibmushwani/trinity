@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="message_video_unknown_kind">This phone cannot open this kind of video. Save it as MP4 (H.264) in another app and add it again.</string>
+    <string name="message_video_only_sound">This file has sound but no picture. Add it under Sound.</string>
+    <string name="message_video_unknown_sound">This phone cannot play the sound of this video, so it was added without it.</string>
+</resources>

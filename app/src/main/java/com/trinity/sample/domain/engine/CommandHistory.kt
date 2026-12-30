@@ -10,6 +10,7 @@ class CommandHistory<T>(private val maxCapacity: Int = 40) {
 
     val canUndo: Boolean get() = undoStack.isNotEmpty()
     val canRedo: Boolean get() = redoStack.isNotEmpty()
+    val last: T? get() = undoStack.lastOrNull()
     val undoCount: Int get() = undoStack.size
     val redoCount: Int get() = redoStack.size
 
@@ -37,6 +38,9 @@ class CommandHistory<T>(private val maxCapacity: Int = 40) {
         undoStack.addLast(currentState)
         return next
     }
+
+    /** Takes back the last [push] if nothing changed since. */
+    fun dropIfSame(state: T): Boolean = (undoStack.lastOrNull() == state).also { if (it) undoStack.removeLast() }
 
     fun clear() {
         undoStack.clear()

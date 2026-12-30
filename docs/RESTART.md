@@ -1,5 +1,7 @@
 # Trinity: dobara shuru karne ke liye
 
+> **Naya haal, 2026-12-30:** kaam dobara shuru hua aur plan ke saare 8 stage code mein aa gaye. Kya bana, kya test hua aur kya baqi hai: [REPORT.md](REPORT.md). Neeche ka hissa 2026-12-27 ka purana haal hai, sirf wajah samajhne ke liye.
+
 Tareekh: 2026-12-27. **Trinity ki coding abhi HOLD par hai.** Wajah: Claude limit kam hai aur doosre projects ki priority zyada hai. Kab shuru karna hai, ye project owner batayenge.
 
 Ye file pehle parhein, phir [PLAN.md](PLAN.md), [design/SCREEN_CHOICES.md](design/SCREEN_CHOICES.md) aur [guidelines/GUIDELINES_LOG.md](guidelines/GUIDELINES_LOG.md). Jahan purani files is file se takrayein, wahan is file ki baat nayi hai.
@@ -55,7 +57,7 @@ Baqi:
 - Naye touch controls test karne hain: tap se play, swipe se filter, text ko kone se resize, Animate, slider ka aik undo.
 - Glow background ke saath timeline scroll ki speed, chhoti screen (360x640) aur bara text.
 - Camera, voice recording, sharing aur 1080p test nahi hue.
-- `library/` (purana FFmpeg aur x264) delete karna, aur `douyin_quanjiwu.mp3` ke huqooq check karna.
+- `library/` (purana FFmpeg aur x264) delete karna.
 - Stage 2 se 8 [PLAN.md](PLAN.md) mein hain.
 
 ## CapCut study (mukammal)

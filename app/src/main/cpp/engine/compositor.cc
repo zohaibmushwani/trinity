@@ -76,7 +76,11 @@ GLuint Link(const std::string& fragment, std::string* error) {
 
 std::string Fragment(const char* body, bool external) {
   return std::string(external ? kExternalHeader : "") + kPrecision +
-         (external ? kExternalSampler : kFlatSampler) + body;
+         (external ? kExternalSampler : kFlatSampler) + kReadPicture + body;
+}
+
+std::string OfKind(const char* body, int kind) {
+  return "#define KIND " + std::to_string(kind) + "\n" + kPrecision + body;
 }
 
 void Set(GLuint program, const char* name, float value) {
@@ -92,15 +96,53 @@ void Set(GLuint program, const char* name, const Matrix& m) {
                      m.data());
 }
 
+Matrix Multiply(const Matrix& a, const Matrix& b) {
+  Matrix out{};
+  for (int column = 0; column < 4; ++column) {
+    for (int row = 0; row < 4; ++row) {
+      for (int i = 0; i < 4; ++i) {
+        out[column * 4 + row] += a[i * 4 + row] * b[column * 4 + i];
+      }
+    }
+  }
+  return out;
+}
+
+// Layer::uv counts y down, a quad and a SurfaceTexture count it up.
+Matrix PartOf(const std::array<float, 6>& uv) {
+  Matrix m = kIdentity;
+  m[0] = uv[0];
+  m[1] = -uv[2];
+  m[4] = -uv[1];
+  m[5] = uv[3];
+  m[12] = uv[1] + uv[4];
+  m[13] = 1 - uv[3] - uv[5];
+  return m;
+}
+
 void BindPicture(GLuint program, const Layer& layer) {
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(layer.external ? GL_TEXTURE_EXTERNAL_OES : GL_TEXTURE_2D,
                 layer.texture);
   glUniform1i(glGetUniformLocation(program, "uTexture"), 0);
-  Set(program, "uTexMatrix", layer.external ? layer.texture_matrix : kFlipY);
+  Set(program, "uTransfer", static_cast<float>(layer.transfer));
+  Set(program, "uTexMatrix",
+      Multiply(layer.external ? layer.texture_matrix : kFlipY,
+               PartOf(layer.uv)));
 }
 
 }  // namespace
+
+GLuint Compositor::ByKind(std::map<int, GLuint>* programs, const char* shader,
+                          int kind) {
+  const auto known = programs->find(kind);
+  if (known != programs->end()) return known->second;
+  std::string error;
+  const GLuint program = Link(OfKind(shader, kind), &error);
+  // Kept by its own number, so that it is not tried again for every picture.
+  if (!program) return (*programs)[kind] = Link(OfKind(shader, 0), &error);
+  return (*programs)[kind] = program;
+}
 
 std::string Compositor::Init(bool support_external) {
   std::string error;
@@ -113,12 +155,8 @@ std::string Compositor::Init(bool support_external) {
   if (error.empty()) {
     gradient_ = Link(std::string(kPrecision) + kGradientShader, &error);
   }
-  if (error.empty()) {
-    transition_ = Link(std::string(kPrecision) + kTransitionShader, &error);
-  }
-  if (error.empty()) {
-    effect_ = Link(std::string(kPrecision) + kEffectShader, &error);
-  }
+  if (error.empty()) transitions_[0] = Link(OfKind(kTransitionShader, 0), &error);
+  if (error.empty()) effects_[0] = Link(OfKind(kEffectShader, 0), &error);
   if (!error.empty()) {
     Release();
     return error;
@@ -135,9 +173,13 @@ std::string Compositor::Init(bool support_external) {
 
 void Compositor::Release() {
   for (GLuint* program : {&video_[0], &video_[1], &overlay_[0], &overlay_[1],
-                          &gradient_, &transition_, &effect_}) {
+                          &gradient_}) {
     if (*program) glDeleteProgram(*program);
     *program = 0;
+  }
+  for (auto* programs : {&transitions_, &effects_}) {
+    for (const auto& [kind, program] : *programs) glDeleteProgram(program);
+    programs->clear();
   }
   if (blank_) glDeleteTextures(1, &blank_);
   blank_ = 0;
@@ -191,16 +233,17 @@ void Compositor::DrawMain(const Layer& layer) {
   glClear(GL_COLOR_BUFFER_BIT);
   DrawPicture(layer);
   glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(target));
-  glUseProgram(effect_);
+  const GLuint program = ByKind(&effects_, kEffectShader, layer.effect);
+  glUseProgram(program);
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, scene_textures_[2]);
-  glUniform1i(glGetUniformLocation(effect_, "uTexture"), 0);
-  glUniform1i(glGetUniformLocation(effect_, "uEffectType"), layer.effect);
-  Set(effect_, "uTime", layer.effect_seconds);
-  Set(effect_, "uAspect", width_ / height_);
-  Set(effect_, "uVignette", layer.vignette);
-  Set(effect_, "uMvpMatrix", kIdentity);
-  Set(effect_, "uTexMatrix", kIdentity);
+  glUniform1i(glGetUniformLocation(program, "uTexture"), 0);
+  Set(program, "uTime", layer.effect_seconds);
+  Set(program, "uStrength", std::clamp(layer.effect_strength, 0.0f, 1.0f));
+  Set(program, "uAspect", width_ / height_);
+  Set(program, "uVignette", layer.vignette);
+  Set(program, "uMvpMatrix", kIdentity);
+  Set(program, "uTexMatrix", kIdentity);
   DrawQuad();
 }
 
@@ -214,6 +257,9 @@ void Compositor::DrawPicture(const Layer& layer) {
                   Place(w * fill / 2, h * fill / 2, 0, 0.5f, 0.5f, width_,
                         height_),
                   true);
+  } else if (layer.background && layer.background_width > 0 &&
+             layer.background_height > 0) {
+    DrawBackground(layer);
   } else {
     DrawGradient(layer);
   }
@@ -262,19 +308,30 @@ void Compositor::DrawTransition(const Layer& from, const Layer& to) {
     DrawMain(*sides[i]);
   }
   glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(target));
-  glUseProgram(transition_);
+  const GLuint program = ByKind(&transitions_, kTransitionShader, to.transition);
+  glUseProgram(program);
   for (int i = 0; i < 2; ++i) {
     glActiveTexture(GL_TEXTURE0 + i);
     glBindTexture(GL_TEXTURE_2D, scene_textures_[i]);
   }
-  glUniform1i(glGetUniformLocation(transition_, "uFrom"), 0);
-  glUniform1i(glGetUniformLocation(transition_, "uTo"), 1);
-  glUniform1i(glGetUniformLocation(transition_, "uKind"), to.transition);
-  Set(transition_, "uProgress", std::clamp(to.progress, 0.0f, 1.0f));
-  Set(transition_, "uAspect", width_ / height_);
-  Set(transition_, "uMvpMatrix", kIdentity);
-  Set(transition_, "uTexMatrix", kIdentity);
+  glUniform1i(glGetUniformLocation(program, "uFrom"), 0);
+  glUniform1i(glGetUniformLocation(program, "uTo"), 1);
+  Set(program, "uProgress", std::clamp(to.progress, 0.0f, 1.0f));
+  Set(program, "uAspect", width_ / height_);
+  Set(program, "uMvpMatrix", kIdentity);
+  Set(program, "uTexMatrix", kIdentity);
   DrawQuad();
+}
+
+void Compositor::DrawBackground(const Layer& layer) {
+  Layer picture;
+  picture.kind = LayerKind::kOverlay;
+  picture.texture = layer.background;
+  picture.width = layer.background_width;
+  picture.height = layer.background_height;
+  // Overlays are measured by their width; this one covers the canvas.
+  picture.scale = std::max(1.0f, height_ / width_ * picture.width / picture.height);
+  DrawOverlay(picture);
 }
 
 void Compositor::DrawGradient(const Layer& layer) {
@@ -304,6 +361,10 @@ void Compositor::DrawVideoPass(const Layer& layer, const Matrix& mvp,
   Set(program, "uSaturation", layer.saturation);
   Set(program, "uWarmth", layer.warmth);
   Set(program, "uSharpen", layer.sharpen);
+  Set(program, "uHighlights", layer.highlights);
+  Set(program, "uShadows", layer.shadows);
+  Set(program, "uGreenPink", layer.green_pink);
+  Set(program, "uFade", layer.fade);
   Set(program, "uFallbackTint", layer.tint);
   Set(program, "uFallbackContrast", layer.filter_contrast);
   Set(program, "uFallbackSaturation", layer.filter_saturation);
